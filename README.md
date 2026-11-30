@@ -1,0 +1,150 @@
+# PerchBrowser
+
+Navegador ligero para la barra de menús de macOS (Swift + AppKit + WKWebView), sin dependencias externas.
+Especificación completa: `menubar-browser-spec.md`.
+
+## How to build & run
+
+**Con Xcode (recomendado)**
+
+1. Abre `PerchBrowser.xcodeproj`.
+2. Target `PerchBrowser`, destino *My Mac*. En *Signing & Capabilities* elige tu Team, o deja “Sign to Run Locally”.
+3. `⌘R`. Aparece solo el icono 🌐 en la barra de menús (sin Dock, sin ventana).
+
+**Solo con Command Line Tools (sin Xcode)**
+
+```bash
+Scripts/build-app.sh release     # genera build/PerchBrowser.app (firma ad-hoc)
+open build/PerchBrowser.app
+```
+
+**Instalar como app normal (recomendado)**
+
+```bash
+Scripts/install-app.sh           # compila, cierra la copia abierta, copia a /Applications y la abre
+```
+
+Después puedes abrirla desde Launchpad o Spotlight. Para que arranque al iniciar sesión, usa
+`•••` → **Open at Login** (ver abajo). Esa opción solo funciona desde `/Applications`.
+
+**Icono de la app (personalizable)**
+
+`PerchBrowser/AppIcon.icon` es un icono en capas de **Icon Composer** (el formato de macOS Tahoe). Ábrelo con doble
+clic (o desde Xcode) y cambia el color/degradado de fondo, la capa del globo, y los estilos *Default / Dark /
+Clear / Tinted*. Esos estilos son los que cambia macOS en *Ajustes del Sistema → Apariencia → Icono y
+widget*, igual que los iconos nativos. Después ejecuta `Scripts/install-app.sh` para recompilarlo.
+
+- `Scripts/build-app.sh` compila el `.icon` con `actool` (viene con Xcode). Si no está disponible, usa
+  `PerchBrowser/AppIcon.icns`, un icono plano de respaldo.
+- Para regenerar el diseño base: `swiftc -o /tmp/make-icon Scripts/make-icon.swift && /tmp/make-icon [R G B]`
+  (componentes 0–1 del color de fondo). Sobrescribe `AppIcon.icon` y `AppIcon.icns`.
+- Si Finder/Launchpad siguen mostrando el icono viejo: `killall Dock Finder`.
+
+**Abrir al iniciar sesión**
+
+Entra al menú `•••` del popover y activa **Open at Login**. Usa `SMAppService`, así que el estado coincide
+siempre con *Ajustes del Sistema → General → Elementos de inicio de sesión*. Si macOS pide aprobación, la
+alerta te lleva directo a esos ajustes. Para quitarla, desactiva la misma opción.
+
+Uso:
+
+| Acción | Resultado |
+| --- | --- |
+| Clic en el icono | Abre/cierra el popover. Si hay ventana flotante, la re-acopla al popover |
+| Clic derecho en el icono | Menú con *Open / Re-dock* y *Quit* |
+| `⌘⌥B` (global) | Muestra/oculta el navegador y enfoca la barra de direcciones |
+| Cursor en el borde superior (~0.45 s) | Aparece la barra de navegación + pestañas |
+| `⌘L` / `⌘T` / `⌘W` | Dirección / nueva pestaña / cerrar pestaña |
+| `⌘⇧]` `⌘⇧[` o `⌃Tab` | Siguiente / anterior pestaña |
+| `⌘[` `⌘]` `⌘R` | Atrás / adelante / recargar |
+| `⌘⇧D` | Tear-off / re-dock |
+| Botón de pin | Tear-off + siempre encima (o alterna siempre-encima si ya es flotante) |
+| Botón de ojo | Sesión privada (`WKWebsiteDataStore.nonPersistent()`) |
+| Botón `•••` | Ajustes de la ventana flotante, buscador, memoria, salir |
+
+Valores por defecto (en `Settings.swift`): siempre encima **off**, recordar tamaño/posición **on**, snap **off**,
+opacidad 100 % (mínimo 40 %), sesión **persistente**, buscador Google. El hotkey, el tope de pestañas
+(8) y el tiempo de idle-suspend (10 min) son constantes en `Config`.
+
+**Pestaña que sigue ejecutándose en background:** clic derecho sobre la pestaña → *Keep Running in Background*
+(o `⌘⇧K`). Aparece un icono de flechas circulares en la pestaña. Esa pestaña conserva su WKWebView aunque no
+esté en pantalla: sigue cargando, descargando y ejecutando su JS, y al volver a ella está exactamente igual.
+Hay un tope configurable en `•••` → **Background Tabs Limit** (1–8, por defecto 3; valor en
+`Config.defaultMaxKeptAliveTabs`). **Cada pestaña en background es un proceso WebContent más, así que subir el
+número aumenta el uso de RAM**; el submenú lo recuerda. Bajar el límite no detiene las pestañas ya marcadas, solo
+impide marcar más (desmárcalas con clic derecho). Al reiniciar
+la app, las marcadas se vuelven a cargar al arrancar. Limitaciones: fuera de pantalla WebKit limita los timers
+y la animación, así que tareas pesadas en JS pueden ir más lento, y los diálogos JS de esa pestaña se responden
+solos (alert → OK, confirm → Cancelar) para que no aparezcan encima de la pestaña visible.
+
+**Verificar “un solo WKWebView vivo”:** abre Activity Monitor, busca `WebContent`. Con varias pestañas abiertas
+debe haber un único `com.apple.WebKit.WebContent` de PerchBrowser (más uno por cada pestaña marcada para background). El menú `•••` muestra además
+`Live web views: 1 · Tabs: N` y la memoria residente del proceso de la app.
+
+## Estructura
+
+```
+PerchBrowser/
+  main.swift                       entrada (.accessory = LSUIElement)
+  AppDelegate.swift                ciclo de vida, menú principal mínimo (⌘Q, Edit, atajos)
+  StatusItemController.swift       icono de la barra de menús
+  BrowserModeCoordinator.swift     popover <-> ventana flotante, idle-suspend
+  BrowserContentViewController.swift  tabs + chrome + contenedor del web view (único, se mueve entre hosts)
+  TabModel.swift / TabManager.swift   modelo y suspensión/restauración; aquí se impone “1 WKWebView vivo”
+  TabStripView.swift               tira de pestañas
+  WebViewFactory.swift             configuración mínima, data store persistente/privado, URLCache pequeña
+  WebNavigationHandler.swift       navegación 100 % dentro de la app, errores, descargas básicas
+  AddressBarController.swift       URL vs búsqueda
+  FloatingWindow.swift             NSWindow plano + redimensionado por los 4 bordes y esquinas
+  GlobalHotKey.swift               Carbon RegisterEventHotKey (único archivo con Carbon)
+  Settings.swift                   UserDefaults tipado + constantes (`Config`)
+  MemoryReporter.swift             tamaño residente (mach_task_basic_info)
+```
+
+## Memory notes
+
+- **WKWebView (sistema)** en vez de Chromium/CEF: reutiliza los servicios XPC de WebKit del sistema, no se
+  empaqueta ningún binario y el coste incremental de RAM es el menor posible. La app pesa unos cientos de KB.
+- **Un WKWebView en primer plano** (`TabManager.liveWebView`): se crea en `materialize(_:)` (con
+  `precondition(foreground == nil)`). Las excepciones son las pestañas marcadas *keep running in background*, que
+  viven en `TabManager.background` (tope `Settings.maxKeptAliveTabs`). Cualquier cambio de pestaña pasa por
+  `suspendForeground` (aparcar o liberar) → materializar.
+- **Pestañas inactivas = datos, no vistas:** URL + título + `interactionState` (historial, scroll, formularios).
+  Se hace `removeFromSuperview()`, se anulan delegados/KVO y se suelta la única referencia fuerte, de modo que
+  el WKWebView y su proceso WebContent se liberan. Reactivar re-ejecuta el JS de la página desde el estado
+  restaurado (coste de CPU a cambio de RAM).
+- **Pestaña en primer plano viva** aunque se oculte la ventana: cuesta un proceso web de RAM, pero el reabrir es
+  instantáneo y conserva scroll, formularios y sesión. Es el equilibrio buscado.
+- **Idle-suspend opcional:** si la UI permanece oculta `Config.idleSuspendInterval` (10 min) también se suspende la
+  pestaña activa; al reabrir se muestra “Tap to reload”. Es un `Timer` de un solo disparo con tolerancia de 30 s
+  (se cancela al mostrar), sin polling.
+- **Arranque perezoso:** al iniciar solo se restauran metadatos de pestañas; ni ventana, ni vistas de la UI, ni
+  WKWebView hasta el primer clic.
+- **Compartido:** un único `WKWebsiteDataStore` (`.default()` o un único `.nonPersistent()` en modo privado, que se
+  libera al salir de él). No se usa `WKProcessPool`: desde macOS 12 está deprecado y no tiene efecto.
+- **Configuración mínima:** sin gestos/funciones innecesarias, AirPlay desactivado, `URLCache` de 4 MB / 32 MB.
+- **UI sin coste en reposo:** la barra se crea con la primera apertura, se muestra con un `DispatchWorkItem` de
+  0.45 s (cancelable) y un fundido de 0.12 s (sin animación con *Reduce Motion*); no hay timers periódicos. Solo
+  hay 5 KVO en el web view vivo, invalidados al suspender. El timer de snap solo existe durante un arrastre.
+- **Ventana flotante efímera:** se destruye al re-acoplar (no queda una ventana vacía en memoria); el mismo
+  `BrowserContentViewController` se mueve entre hosts sin reconstruir el stack web.
+- **Medición:** `•••` → *App memory* (proceso de la app; la página vive en `WebContent`). Orientativo: la app sola
+  en reposo ronda decenas de MB; con una página ligera, un proceso WebContent adicional. Valores reales:
+  compruébalos en Activity Monitor.
+
+## Navegación dentro de la app
+
+- `decidePolicyFor … preferences:` cancela los clics en enlaces (`.linkActivated`) y los destinos sin frame
+  (`target="_blank"`) y los reemite como `webView.load(URLRequest)` programático: así macOS no los trata como
+  Universal Links (YouTube, etc. se quedan en la app).
+- `createWebViewWith` nunca crea ventanas: carga en el web view actual y devuelve `nil`.
+- Un `WKUserScript` (document start, todos los frames) fuerza `target=_self` y redirige `window.open`.
+- Solo `mailto:`, `tel:`, `facetime:`, `sms:` se entregan al sistema; el resto de esquemas personalizados se descartan.
+- `customUserAgent` de Safari de escritorio; se ignoran los `WebKitErrorDomain` 101/102/204 y las cancelaciones.
+
+## Limitaciones conocidas
+
+- El popover no se puede redimensionar (limitación de macOS); para eso existe el modo flotante.
+- Sin favicons, historial/marcadores, extensiones, bloqueo de anuncios (fuera de alcance v1).
+- El `.xcodeproj` se escribió a mano. Si Xcode se queja de algo del proyecto, usa `File ▸ New ▸ Project` y
+  arrastra la carpeta `PerchBrowser/`, o abre `Package.swift`.

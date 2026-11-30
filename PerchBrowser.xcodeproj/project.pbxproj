@@ -1,0 +1,302 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		7D2E8F1A615A1C75D07154BA /* main.swift in Sources */ = {isa = PBXBuildFile; fileRef = B97F53879370B1587F84EE79 /* main.swift */; };
+		1D81FBFED3A359162AA66663 /* AppDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0420C7D39AEB3C455B962A93 /* AppDelegate.swift */; };
+		A63423D3BECDD7D22FB719B9 /* StatusItemController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B6FBE7BF8C74E866A839C62 /* StatusItemController.swift */; };
+		A2B97A72E81B2AD7CF474E3C /* BrowserModeCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5546B0092C288519697FCEB6 /* BrowserModeCoordinator.swift */; };
+		371236CBDE23262C23E4B5F6 /* BrowserContentViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45F913C5C189C1435082BE9D /* BrowserContentViewController.swift */; };
+		0CA630AD4634BDA6BB2E05C1 /* TabModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECDFB19AA0CBA70BCB4D7F23 /* TabModel.swift */; };
+		6F4076A4B94DAE8363CD4605 /* TabManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95135CBB192D3820AE9EB6CF /* TabManager.swift */; };
+		F85E8F1275449E4A9B9BA731 /* TabStripView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 652C570C8EE844FFDA864A11 /* TabStripView.swift */; };
+		153D08E9B6B7BCEFBFA6E7C5 /* WebViewFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = E821FA5008FAB5F04BFFF969 /* WebViewFactory.swift */; };
+		CA5CD67A4C506E75D846FEED /* WebNavigationHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = 96A432303765D7ECE119C5FA /* WebNavigationHandler.swift */; };
+		3A5E20CA8BAB4F93E6A4746B /* AddressBarController.swift in Sources */ = {isa = PBXBuildFile; fileRef = C738FB9E588ADDD7115E21AD /* AddressBarController.swift */; };
+		DDF84247CEDBEEB43E9E6D21 /* FloatingWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 76233C159ED4203172DB4A0C /* FloatingWindow.swift */; };
+		0712A46CC40F0C7E8A05438C /* GlobalHotKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8C28BFE154EA76A9E22411E8 /* GlobalHotKey.swift */; };
+		0845A3C55719678685F35BFF /* Settings.swift in Sources */ = {isa = PBXBuildFile; fileRef = FF88B00AF7F1B4BEBB0A539B /* Settings.swift */; };
+		C911D8E77EBAFA26DF90772D /* MemoryReporter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93805534AD0270E9F63A24F7 /* MemoryReporter.swift */; };
+		4E8F372CB7F2B81A77E29D85 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 32BB636196F91ED59D7A4919 /* Assets.xcassets */; };
+		75FF05DD925E16030EDABA27 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = B4A03874D6D8D076AE54B62C /* AppIcon.icon */; };
+		E7E1497D969F336AB9A03EAC /* LoginItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BE379902256A03F3740632B /* LoginItem.swift */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXFileReference section */
+		B97F53879370B1587F84EE79 /* main.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = main.swift; sourceTree = "<group>"; };
+		0420C7D39AEB3C455B962A93 /* AppDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppDelegate.swift; sourceTree = "<group>"; };
+		4B6FBE7BF8C74E866A839C62 /* StatusItemController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusItemController.swift; sourceTree = "<group>"; };
+		5546B0092C288519697FCEB6 /* BrowserModeCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserModeCoordinator.swift; sourceTree = "<group>"; };
+		45F913C5C189C1435082BE9D /* BrowserContentViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BrowserContentViewController.swift; sourceTree = "<group>"; };
+		ECDFB19AA0CBA70BCB4D7F23 /* TabModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabModel.swift; sourceTree = "<group>"; };
+		95135CBB192D3820AE9EB6CF /* TabManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabManager.swift; sourceTree = "<group>"; };
+		652C570C8EE844FFDA864A11 /* TabStripView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TabStripView.swift; sourceTree = "<group>"; };
+		E821FA5008FAB5F04BFFF969 /* WebViewFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebViewFactory.swift; sourceTree = "<group>"; };
+		96A432303765D7ECE119C5FA /* WebNavigationHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WebNavigationHandler.swift; sourceTree = "<group>"; };
+		C738FB9E588ADDD7115E21AD /* AddressBarController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddressBarController.swift; sourceTree = "<group>"; };
+		76233C159ED4203172DB4A0C /* FloatingWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FloatingWindow.swift; sourceTree = "<group>"; };
+		8C28BFE154EA76A9E22411E8 /* GlobalHotKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GlobalHotKey.swift; sourceTree = "<group>"; };
+		FF88B00AF7F1B4BEBB0A539B /* Settings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Settings.swift; sourceTree = "<group>"; };
+		93805534AD0270E9F63A24F7 /* MemoryReporter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MemoryReporter.swift; sourceTree = "<group>"; };
+		CAF9B6B99962BF5C22648242 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		645EC79F22BEC5EFE970061D /* PerchBrowser.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = PerchBrowser.entitlements; sourceTree = "<group>"; };
+		32BB636196F91ED59D7A4919 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		DF56A81F6C35A89FD50C8B5E /* PerchBrowser.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PerchBrowser.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		B4A03874D6D8D076AE54B62C /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
+		8BE379902256A03F3740632B /* LoginItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItem.swift; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		54E8AA43A04EFB5B5DEBD041 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		B19911C44BD755AB4F173858 = {
+			isa = PBXGroup;
+			children = (
+				CA452AC6DB53E1C10D6D7F5F /* PerchBrowser */,
+				3936A56E033FE156B0D38F79 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		CA452AC6DB53E1C10D6D7F5F /* PerchBrowser */ = {
+			isa = PBXGroup;
+			children = (
+				B97F53879370B1587F84EE79 /* main.swift */,
+				0420C7D39AEB3C455B962A93 /* AppDelegate.swift */,
+				4B6FBE7BF8C74E866A839C62 /* StatusItemController.swift */,
+				5546B0092C288519697FCEB6 /* BrowserModeCoordinator.swift */,
+				45F913C5C189C1435082BE9D /* BrowserContentViewController.swift */,
+				ECDFB19AA0CBA70BCB4D7F23 /* TabModel.swift */,
+				95135CBB192D3820AE9EB6CF /* TabManager.swift */,
+				652C570C8EE844FFDA864A11 /* TabStripView.swift */,
+				E821FA5008FAB5F04BFFF969 /* WebViewFactory.swift */,
+				96A432303765D7ECE119C5FA /* WebNavigationHandler.swift */,
+				C738FB9E588ADDD7115E21AD /* AddressBarController.swift */,
+				76233C159ED4203172DB4A0C /* FloatingWindow.swift */,
+				8C28BFE154EA76A9E22411E8 /* GlobalHotKey.swift */,
+				FF88B00AF7F1B4BEBB0A539B /* Settings.swift */,
+				93805534AD0270E9F63A24F7 /* MemoryReporter.swift */,
+				8BE379902256A03F3740632B /* LoginItem.swift */,
+				32BB636196F91ED59D7A4919 /* Assets.xcassets */,
+				B4A03874D6D8D076AE54B62C /* AppIcon.icon */,
+				CAF9B6B99962BF5C22648242 /* Info.plist */,
+				645EC79F22BEC5EFE970061D /* PerchBrowser.entitlements */,
+			);
+			path = PerchBrowser;
+			sourceTree = "<group>";
+		};
+		3936A56E033FE156B0D38F79 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				DF56A81F6C35A89FD50C8B5E /* PerchBrowser.app */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		42AEFBAE01D2DFD981F7DA7D /* PerchBrowser */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 42E7EF3662A4459C9C98F897 /* Build configuration list for PBXNativeTarget "PerchBrowser" */;
+			buildPhases = (
+				7C0010B090EBC80AE5972A29 /* Sources */,
+				54E8AA43A04EFB5B5DEBD041 /* Frameworks */,
+				D35441678F4E92018E639BC5 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PerchBrowser;
+			productName = PerchBrowser;
+			productReference = DF56A81F6C35A89FD50C8B5E /* PerchBrowser.app */;
+			productType = "com.apple.product-type.application";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		46F86FAA6BBF9AC94A7E4595 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2600;
+				LastUpgradeCheck = 2600;
+				TargetAttributes = {
+					42AEFBAE01D2DFD981F7DA7D = {
+						CreatedOnToolsVersion = 26.0;
+					};
+				};
+			};
+			buildConfigurationList = 1746C6E2409525C3FFBB01D7 /* Build configuration list for PBXProject "PerchBrowser" */;
+			compatibilityVersion = "Xcode 14.0";
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = B19911C44BD755AB4F173858;
+			productRefGroup = 3936A56E033FE156B0D38F79 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				42AEFBAE01D2DFD981F7DA7D /* PerchBrowser */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		D35441678F4E92018E639BC5 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4E8F372CB7F2B81A77E29D85 /* Assets.xcassets in Resources */,
+				75FF05DD925E16030EDABA27 /* AppIcon.icon in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		7C0010B090EBC80AE5972A29 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7D2E8F1A615A1C75D07154BA /* main.swift in Sources */,
+				1D81FBFED3A359162AA66663 /* AppDelegate.swift in Sources */,
+				A63423D3BECDD7D22FB719B9 /* StatusItemController.swift in Sources */,
+				A2B97A72E81B2AD7CF474E3C /* BrowserModeCoordinator.swift in Sources */,
+				371236CBDE23262C23E4B5F6 /* BrowserContentViewController.swift in Sources */,
+				0CA630AD4634BDA6BB2E05C1 /* TabModel.swift in Sources */,
+				6F4076A4B94DAE8363CD4605 /* TabManager.swift in Sources */,
+				F85E8F1275449E4A9B9BA731 /* TabStripView.swift in Sources */,
+				153D08E9B6B7BCEFBFA6E7C5 /* WebViewFactory.swift in Sources */,
+				CA5CD67A4C506E75D846FEED /* WebNavigationHandler.swift in Sources */,
+				3A5E20CA8BAB4F93E6A4746B /* AddressBarController.swift in Sources */,
+				DDF84247CEDBEEB43E9E6D21 /* FloatingWindow.swift in Sources */,
+				0712A46CC40F0C7E8A05438C /* GlobalHotKey.swift in Sources */,
+				0845A3C55719678685F35BFF /* Settings.swift in Sources */,
+				C911D8E77EBAFA26DF90772D /* MemoryReporter.swift in Sources */,
+				E7E1497D969F336AB9A03EAC /* LoginItem.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin XCBuildConfiguration section */
+		13BC9EF2D3AA0E5CDD9FB529 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_TESTABILITY = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				ONLY_ACTIVE_ARCH = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+			};
+			name = Debug;
+		};
+		E1A08347EB474B2DD7669033 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				SDKROOT = macosx;
+				SWIFT_VERSION = 5.0;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_OPTIMIZATION_LEVEL = "-O";
+			};
+			name = Release;
+		};
+		EACD6A27D34CB40AF181B70F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PerchBrowser/PerchBrowser.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PerchBrowser/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ralmanza.PerchBrowser;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Debug;
+		};
+		44340146C46784F0D7118E72 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_ENTITLEMENTS = PerchBrowser/PerchBrowser.entitlements;
+				CODE_SIGN_IDENTITY = "-";
+				CODE_SIGN_STYLE = Automatic;
+				COMBINE_HIDPI_IMAGES = YES;
+				CURRENT_PROJECT_VERSION = 1;
+				ENABLE_HARDENED_RUNTIME = YES;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = PerchBrowser/Info.plist;
+				LD_RUNPATH_SEARCH_PATHS = "$(inherited) @executable_path/../Frameworks";
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.ralmanza.PerchBrowser;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		1746C6E2409525C3FFBB01D7 /* Build configuration list for PBXProject "PerchBrowser" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				13BC9EF2D3AA0E5CDD9FB529 /* Debug */,
+				E1A08347EB474B2DD7669033 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		42E7EF3662A4459C9C98F897 /* Build configuration list for PBXNativeTarget "PerchBrowser" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				EACD6A27D34CB40AF181B70F /* Debug */,
+				44340146C46784F0D7118E72 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 46F86FAA6BBF9AC94A7E4595 /* Project object */;
+}

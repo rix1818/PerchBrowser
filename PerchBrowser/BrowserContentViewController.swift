@@ -1,0 +1,663 @@
+import AppKit
+import WebKit
+
+/// What the content controller needs from whoever is hosting it (popover or floating window).
+protocol BrowserHost: AnyObject {
+    var isFloating: Bool { get }
+    func tearOff()
+    func dock()
+    func settingsDidChange()
+    func contentTitleDidChange(_ title: String)
+    func modalWillBegin()
+    func modalDidEnd()
+}
+
+// MARK: - Root view (hover tracking)
+
+final class ContentRootView: NSView {
+    var onMouseMoved: ((NSPoint) -> Void)?
+    var onMouseExited: (() -> Void)?
+    private var hoverArea: NSTrackingArea?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let hoverArea { removeTrackingArea(hoverArea) }
+        let area = NSTrackingArea(rect: .zero,
+                                  options: [.mouseMoved, .mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                  owner: self, userInfo: nil)
+        addTrackingArea(area)
+        hoverArea = area
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        onMouseMoved?(convert(event.locationInWindow, from: nil))
+    }
+
+    override func mouseExited(with event: NSEvent) { onMouseExited?() }
+}
+
+// MARK: - Overlay used for error + "tap to reload" states
+
+final class StatusOverlayView: NSView {
+    private let label = NSTextField(wrappingLabelWithString: "")
+    private let button = NSButton()
+    private var action: (() -> Void)?
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+
+        label.alignment = .center
+        label.textColor = .secondaryLabelColor
+        label.font = .systemFont(ofSize: 13)
+        label.maximumNumberOfLines = 6
+
+        button.bezelStyle = .rounded
+        button.target = self
+        button.action = #selector(pressed)
+        button.keyEquivalent = "\r"
+
+        let stack = NSStackView(views: [label, button])
+        stack.orientation = .vertical
+        stack.spacing = 12
+        stack.alignment = .centerX
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: centerXAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            stack.leadingAnchor.constraint(greaterThanOrEqualTo: leadingAnchor, constant: 24),
+            stack.trailingAnchor.constraint(lessThanOrEqualTo: trailingAnchor, constant: -24),
+        ])
+        isHidden = true
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func show(message: String, buttonTitle: String, action: @escaping () -> Void) {
+        label.stringValue = message
+        button.title = buttonTitle
+        self.action = action
+        isHidden = false
+    }
+
+    func hide() {
+        isHidden = true
+        action = nil
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+    override func updateLayer() { applyBackground() }
+    override func viewDidChangeEffectiveAppearance() { applyBackground() }
+
+    private func applyBackground() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+        }
+    }
+
+    @objc private func pressed() { action?() }
+}
+
+// MARK: - Content controller
+
+/// The single reusable content unit: tab strip + chrome + the current web view container.
+/// The SAME instance is moved between the popover and the floating window, so the live web view is
+/// never rebuilt or reloaded when changing modes.
+final class BrowserContentViewController: NSViewController {
+    weak var host: BrowserHost?
+
+    private let tabManager: TabManager
+    private let addressBar = AddressBarController()
+
+    private let webContainer = NSView()
+    private let overlay = StatusOverlayView()
+    private let chrome = NSVisualEffectView()
+    private let tabStrip = TabStripView()
+
+    private var backButton = NSButton()
+    private var forwardButton = NSButton()
+    private var reloadButton = NSButton()
+    private var pinButton = NSButton()
+    private var modeButton = NSButton()
+    private var privateButton = NSButton()
+    private var menuButton = NSButton()
+
+    private var chromeVisible = false
+    private var chromeNeedsRefresh = true
+    private var isMenuOpen = false
+    private var pendingChromeWork: DispatchWorkItem?
+    private var lastFailedURL: URL?
+
+    init(tabManager: TabManager) {
+        self.tabManager = tabManager
+        super.init(nibName: nil, bundle: nil)
+        // No `preferredContentSize`: AppKit turns it into priority-501 size constraints that beat the
+        // window's resize priority (500) and lock the floating window. The popover gets `contentSize` instead.
+        tabManager.delegate = self
+        tabManager.navigationHandler.delegate = self
+    }
+
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    deinit {
+        pendingChromeWork?.cancel()
+    }
+
+    // MARK: View construction (lazy: nothing here runs until the first open)
+
+    override func loadView() {
+        let root = ContentRootView(frame: NSRect(origin: .zero, size: Config.popoverSize))
+        root.onMouseMoved = { [weak self] p in self?.handleMouseMoved(p) }
+        root.onMouseExited = { [weak self] in self?.scheduleHideIfNeeded() }
+        view = root
+
+        webContainer.translatesAutoresizingMaskIntoConstraints = false
+        overlay.translatesAutoresizingMaskIntoConstraints = false
+        root.addSubview(webContainer)
+        root.addSubview(overlay)
+        pin(webContainer, to: root)
+        pin(overlay, to: root)
+
+        buildChrome(in: root)
+    }
+
+    private func pin(_ child: NSView, to parent: NSView) {
+        NSLayoutConstraint.activate([
+            child.leadingAnchor.constraint(equalTo: parent.leadingAnchor),
+            child.trailingAnchor.constraint(equalTo: parent.trailingAnchor),
+            child.topAnchor.constraint(equalTo: parent.topAnchor),
+            child.bottomAnchor.constraint(equalTo: parent.bottomAnchor),
+        ])
+    }
+
+    private func symbolButton(_ symbol: String, tip: String, action: Selector) -> NSButton {
+        let b = NSButton()
+        b.isBordered = false
+        b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip)
+        if b.image == nil { b.title = String(tip.prefix(1)) }
+        b.imagePosition = .imageOnly
+        b.symbolConfiguration = .init(pointSize: 12, weight: .regular)
+        b.toolTip = tip
+        b.target = self
+        b.action = action
+        b.setContentHuggingPriority(.required, for: .horizontal)
+        b.setContentCompressionResistancePriority(.required, for: .horizontal)
+        b.widthAnchor.constraint(equalToConstant: 22).isActive = true
+        b.heightAnchor.constraint(equalToConstant: 22).isActive = true
+        return b
+    }
+
+    private func buildChrome(in root: NSView) {
+        backButton = symbolButton("chevron.left", tip: "Back (⌘[)", action: #selector(goBack))
+        forwardButton = symbolButton("chevron.right", tip: "Forward (⌘])", action: #selector(goForward))
+        reloadButton = symbolButton("arrow.clockwise", tip: "Reload (⌘R)", action: #selector(reloadOrStop))
+        pinButton = symbolButton("pin", tip: "Keep on top", action: #selector(togglePin))
+        modeButton = symbolButton("arrow.up.forward.square", tip: "Tear off", action: #selector(toggleMode))
+        privateButton = symbolButton("eye.slash", tip: "Private mode", action: #selector(togglePrivate))
+        menuButton = symbolButton("ellipsis.circle", tip: "Settings", action: #selector(showMenu(_:)))
+
+        addressBar.onNavigate = { [weak self] url in
+            self?.tabManager.navigate(to: url)
+            self?.focusWebView()
+        }
+        addressBar.onFocusChanged = { [weak self] focused in
+            if focused { self?.setChromeVisible(true, animated: false) }
+            else { self?.scheduleHideIfNeeded() }
+        }
+        addressBar.onCancel = { [weak self] in
+            guard let self else { return }
+            self.addressBar.field.stringValue = ""
+            self.addressBar.display(self.tabManager.selectedTab.url)
+            self.focusWebView()
+        }
+
+        tabStrip.onSelect = { [weak self] in self?.tabManager.select($0) }
+        tabStrip.onClose = { [weak self] in self?.tabManager.closeTab(at: $0) }
+        tabStrip.onToggleKeepAlive = { [weak self] in self?.toggleKeepAlive(at: $0) }
+        tabStrip.onNew = { [weak self] in self?.newTab() }
+
+        let navRow = NSStackView(views: [backButton, forwardButton, reloadButton,
+                                         addressBar.field,
+                                         pinButton, modeButton, privateButton, menuButton])
+        navRow.orientation = .horizontal
+        navRow.spacing = 2
+        navRow.setCustomSpacing(6, after: reloadButton)
+        navRow.setCustomSpacing(6, after: addressBar.field)
+
+        let column = NSStackView(views: [navRow, tabStrip])
+        column.orientation = .vertical
+        column.spacing = 4
+        column.alignment = .leading
+        column.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
+        column.translatesAutoresizingMaskIntoConstraints = false
+        navRow.translatesAutoresizingMaskIntoConstraints = false
+        tabStrip.translatesAutoresizingMaskIntoConstraints = false
+
+        chrome.material = .headerView
+        chrome.blendingMode = .withinWindow
+        chrome.state = .active
+        chrome.translatesAutoresizingMaskIntoConstraints = false
+        chrome.addSubview(column)
+        root.addSubview(chrome)
+
+        NSLayoutConstraint.activate([
+            chrome.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            chrome.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            chrome.topAnchor.constraint(equalTo: root.topAnchor),
+            column.leadingAnchor.constraint(equalTo: chrome.leadingAnchor),
+            column.trailingAnchor.constraint(equalTo: chrome.trailingAnchor),
+            column.topAnchor.constraint(equalTo: chrome.topAnchor),
+            column.bottomAnchor.constraint(equalTo: chrome.bottomAnchor),
+            navRow.trailingAnchor.constraint(equalTo: column.trailingAnchor, constant: -8),
+            tabStrip.trailingAnchor.constraint(equalTo: column.trailingAnchor, constant: -8),
+        ])
+
+        chrome.alphaValue = 0
+        chrome.isHidden = true // chromeless by default
+    }
+
+    // MARK: Showing / focus (called by the coordinator)
+
+    /// Called every time the browser becomes visible. First call lazily creates the foreground web view.
+    func prepareForShow() {
+        _ = view
+        if tabManager.isIdleSuspended {
+            showTapToReload()
+        } else {
+            tabManager.ensureLive()
+        }
+        refreshChromeContents()
+    }
+
+    func didShow(focusAddress: Bool) {
+        if focusAddress { focusAddressBar() } else { focusWebView() }
+    }
+
+    func focusAddressBar() {
+        _ = view
+        setChromeVisible(true, animated: false) // hotkey/⌘L reveal immediately, no delay
+        addressBar.focusAndSelectAll()
+    }
+
+    func focusWebView() {
+        if let webView = tabManager.liveWebView { view.window?.makeFirstResponder(webView) }
+    }
+
+    private func showTapToReload() {
+        overlay.show(message: "This page was unloaded to save memory.", buttonTitle: "Tap to reload") { [weak self] in
+            self?.overlay.hide()
+            self?.tabManager.ensureLive()
+        }
+    }
+
+    // MARK: Chrome reveal (delayed on hover, immediate on focus)
+
+    private func handleMouseMoved(_ p: NSPoint) {
+        let height = view.bounds.height
+        if !chromeVisible {
+            if p.y >= height - Config.topRevealZone {
+                if pendingChromeWork == nil {
+                    schedule(after: Config.chromeRevealDelay) { [weak self] in
+                        self?.setChromeVisible(true, animated: true)
+                    }
+                }
+            } else {
+                cancelPending()
+            }
+        } else {
+            if p.y >= height - chrome.frame.height || addressBar.isFocused || isMenuOpen {
+                cancelPending()
+            } else if pendingChromeWork == nil {
+                scheduleHideIfNeeded()
+            }
+        }
+    }
+
+    private func schedule(after delay: TimeInterval, _ work: @escaping () -> Void) {
+        pendingChromeWork?.cancel()
+        let item = DispatchWorkItem { [weak self] in
+            self?.pendingChromeWork = nil
+            work()
+        }
+        pendingChromeWork = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+    }
+
+    private func cancelPending() {
+        pendingChromeWork?.cancel()
+        pendingChromeWork = nil
+    }
+
+    private func scheduleHideIfNeeded() {
+        guard isViewLoaded else { return }
+        if !chromeVisible { cancelPending(); return }
+        if addressBar.isFocused || isMenuOpen { return }
+        schedule(after: Config.chromeHideDelay) { [weak self] in
+            guard let self, !self.addressBar.isFocused, !self.isMenuOpen, !self.pointerIsOverChrome() else { return }
+            self.setChromeVisible(false, animated: true)
+        }
+    }
+
+    private func pointerIsOverChrome() -> Bool {
+        guard let window = view.window else { return false }
+        let p = view.convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        return view.bounds.contains(p) && p.y >= view.bounds.height - chrome.frame.height
+    }
+
+    private func setChromeVisible(_ visible: Bool, animated: Bool) {
+        cancelPending()
+        guard visible != chromeVisible else { return }
+        chromeVisible = visible
+        if visible { chrome.isHidden = false; refreshChromeContents() }
+
+        // Respect Reduce Motion; otherwise a very short fade (no timers keep running afterwards).
+        if animated && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            NSAnimationContext.runAnimationGroup({ ctx in
+                ctx.duration = 0.12
+                chrome.animator().alphaValue = visible ? 1 : 0
+            }, completionHandler: { [weak self] in
+                if let self, !self.chromeVisible { self.chrome.isHidden = true }
+            })
+        } else {
+            chrome.alphaValue = visible ? 1 : 0
+            chrome.isHidden = !visible
+        }
+    }
+
+    // MARK: Chrome content
+
+    private func stateDidChange() {
+        host?.contentTitleDidChange(tabManager.selectedTab.displayTitle)
+        guard isViewLoaded else { return }
+        if chromeVisible { refreshChromeContents() } else { chromeNeedsRefresh = true }
+    }
+
+    /// Public so the coordinator can refresh icons after a mode switch.
+    func refreshChromeContents() {
+        guard isViewLoaded else { return }
+        chromeNeedsRefresh = false
+        let webView = tabManager.liveWebView
+        let settings = Settings.shared
+        let floating = host?.isFloating ?? false
+
+        backButton.isEnabled = webView?.canGoBack ?? false
+        forwardButton.isEnabled = webView?.canGoForward ?? false
+
+        let loading = webView?.isLoading ?? false
+        reloadButton.image = NSImage(systemSymbolName: loading ? "xmark" : "arrow.clockwise", accessibilityDescription: nil)
+        reloadButton.toolTip = loading ? "Stop" : "Reload (⌘R)"
+
+        let pinned = floating && settings.alwaysOnTop
+        pinButton.image = NSImage(systemSymbolName: pinned ? "pin.fill" : "pin", accessibilityDescription: "Keep on top")
+        pinButton.contentTintColor = pinned ? .controlAccentColor : nil
+        pinButton.toolTip = pinned ? "Always on top: on" : "Keep on top (tears off into a floating window)"
+
+        modeButton.image = NSImage(systemSymbolName: floating ? "arrow.down.left.square" : "arrow.up.forward.square",
+                                   accessibilityDescription: nil)
+        modeButton.toolTip = floating ? "Re-dock into menu bar" : "Tear off into a window"
+
+        let isPrivate = settings.privateMode
+        privateButton.image = NSImage(systemSymbolName: isPrivate ? "eye.slash.fill" : "eye.slash", accessibilityDescription: "Private mode")
+        privateButton.contentTintColor = isPrivate ? .controlAccentColor : nil
+        privateButton.toolTip = isPrivate ? "Private session (nothing is saved). Click to leave." : "Switch to a private session"
+        addressBar.setPlaceholder(private: isPrivate)
+
+        addressBar.display(tabManager.selectedTab.url)
+        tabStrip.update(items: tabManager.tabs.enumerated().map {
+            TabStripView.Item(title: $0.element.displayTitle,
+                              isSelected: $0.offset == tabManager.selectedIndex,
+                              keepAlive: $0.element.keepAlive)
+        }, canAddTab: tabManager.canAddTab)
+    }
+
+    // MARK: Commands (buttons + main-menu key equivalents)
+
+    @objc func newTab() {
+        if tabManager.newTab() { focusAddressBar() } else { NSSound.beep() }
+    }
+
+    @objc func closeCurrentTab() { tabManager.closeTab(at: tabManager.selectedIndex) }
+
+    /// Marks or unmarks a tab as "keep running in background". Explains why when the limit is reached.
+    func toggleKeepAlive(at index: Int) {
+        guard tabManager.tabs.indices.contains(index) else { return }
+        guard !tabManager.setKeepAlive(!tabManager.tabs[index].keepAlive, at: index) else { return }
+
+        let limit = Settings.shared.maxKeptAliveTabs
+        let alert = NSAlert()
+        alert.messageText = "Background tab limit reached (\(limit))"
+        alert.informativeText = "Each tab kept running uses its own web process and more RAM. "
+            + "Unmark another tab, or change the limit in ••• ▸ Background Tabs Limit."
+        alert.addButton(withTitle: "OK")
+        host?.modalWillBegin() // keep the transient popover open while the alert is up
+        alert.runModal()
+        host?.modalDidEnd()
+    }
+
+    @objc func toggleKeepAliveCurrentTab() { toggleKeepAlive(at: tabManager.selectedIndex) }
+    @objc func nextTab() { tabManager.selectNext() }
+    @objc func previousTab() { tabManager.selectPrevious() }
+    @objc func goBack() { tabManager.liveWebView?.goBack() }
+    @objc func goForward() { tabManager.liveWebView?.goForward() }
+
+    @objc func reloadOrStop() {
+        guard let webView = tabManager.liveWebView else { return }
+        if webView.isLoading { webView.stopLoading() }
+        else if let failed = lastFailedURL, !overlay.isHidden { overlay.hide(); webView.load(URLRequest(url: failed)) }
+        else { webView.reload() }
+    }
+
+    @objc private func togglePin() {
+        let settings = Settings.shared
+        if host?.isFloating ?? false {
+            settings.alwaysOnTop.toggle()
+            host?.settingsDidChange()
+        } else {
+            // From the popover: tear off AND pin.
+            settings.alwaysOnTop = true
+            host?.tearOff()
+        }
+        refreshChromeContents()
+    }
+
+    @objc private func toggleMode() {
+        if host?.isFloating ?? false { host?.dock() } else { host?.tearOff() }
+    }
+
+    @objc private func togglePrivate() {
+        tabManager.setPrivateMode(!Settings.shared.privateMode)
+        overlay.hide()
+        refreshChromeContents()
+    }
+
+    // MARK: Settings menu
+
+    @objc private func showMenu(_ sender: NSButton) {
+        let menu = buildMenu()
+        isMenuOpen = true
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 2), in: sender)
+        isMenuOpen = false
+        scheduleHideIfNeeded()
+    }
+
+    private func buildMenu() -> NSMenu {
+        let s = Settings.shared
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+
+        func toggle(_ title: String, _ on: Bool, _ action: Selector) -> NSMenuItem {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            item.state = on ? .on : .off
+            return item
+        }
+
+        let header = NSMenuItem(title: "Floating window", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        menu.addItem(toggle("Always on Top", s.alwaysOnTop, #selector(menuAlwaysOnTop)))
+        menu.addItem(toggle("Remember Size & Position", s.rememberFrame, #selector(menuRememberFrame)))
+        menu.addItem(toggle("Snap to Screen Edges", s.snapToEdges, #selector(menuSnap)))
+        menu.addItem(opacityItem())
+        menu.addItem(.separator())
+
+        menu.addItem(toggle("Private Mode", s.privateMode, #selector(togglePrivate)))
+        menu.addItem(toggle("Open at Login", LoginItem.isEnabled, #selector(menuOpenAtLogin)))
+
+        menu.addItem(keepAliveLimitItem())
+
+        let engines = NSMenu()
+        for engine in SearchEngine.allCases {
+            let item = NSMenuItem(title: engine.displayName, action: #selector(menuSearchEngine(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = engine.rawValue
+            item.state = engine == s.searchEngine ? .on : .off
+            engines.addItem(item)
+        }
+        let engineItem = NSMenuItem(title: "Search Engine", action: nil, keyEquivalent: "")
+        engineItem.submenu = engines
+        menu.addItem(engineItem)
+        menu.addItem(.separator())
+
+        // Unobtrusive RAM readout (evaluated only when the menu opens).
+        let mem = NSMenuItem(title: "App memory: \(MemoryReporter.formattedResident())", action: nil, keyEquivalent: "")
+        mem.isEnabled = false
+        menu.addItem(mem)
+        let live = NSMenuItem(title: "Live web views: \(tabManager.liveWebViewCount) · Tabs: \(tabManager.tabs.count)",
+                              action: nil, keyEquivalent: "")
+        live.isEnabled = false
+        menu.addItem(live)
+        menu.addItem(.separator())
+
+        let quit = NSMenuItem(title: "Quit PerchBrowser", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
+        menu.addItem(quit)
+        return menu
+    }
+
+    /// "Background Tabs Limit ▸ 1…8", with a RAM note: every tab kept running holds its own web process.
+    private func keepAliveLimitItem() -> NSMenuItem {
+        let limit = Settings.shared.maxKeptAliveTabs
+        let inUse = tabManager.keptAliveCount
+
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+
+        func note(_ text: String) -> NSMenuItem {
+            let item = NSMenuItem(title: text, action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            return item
+        }
+        submenu.addItem(note("Each background tab keeps its own web process"))
+        submenu.addItem(note("running, so RAM use grows with this number."))
+        submenu.addItem(note("In use: \(inUse) of \(limit)"))
+        submenu.addItem(.separator())
+
+        for n in 1...Config.maxTabs {
+            let item = NSMenuItem(title: n == 1 ? "1 tab" : "\(n) tabs",
+                                  action: #selector(menuKeepAliveLimit(_:)), keyEquivalent: "")
+            item.target = self
+            item.tag = n
+            item.state = n == limit ? .on : .off
+            submenu.addItem(item)
+        }
+        submenu.addItem(.separator())
+        submenu.addItem(note("Lowering it keeps tabs already marked;"))
+        submenu.addItem(note("unmark them with right-click on the tab."))
+
+        let item = NSMenuItem(title: "Background Tabs Limit: \(limit)", action: nil, keyEquivalent: "")
+        item.submenu = submenu
+        return item
+    }
+
+    private func opacityItem() -> NSMenuItem {
+        let container = NSView(frame: NSRect(x: 0, y: 0, width: 220, height: 28))
+        let label = NSTextField(labelWithString: "Opacity")
+        label.font = .menuFont(ofSize: 13)
+        label.frame = NSRect(x: 21, y: 5, width: 55, height: 18)
+        let slider = NSSlider(value: Settings.shared.opacity, minValue: Config.minOpacity, maxValue: 1.0,
+                              target: self, action: #selector(opacityChanged(_:)))
+        slider.isContinuous = true
+        slider.frame = NSRect(x: 80, y: 4, width: 120, height: 20)
+        container.addSubview(label)
+        container.addSubview(slider)
+        let item = NSMenuItem()
+        item.view = container
+        return item
+    }
+
+    @objc private func menuAlwaysOnTop() { Settings.shared.alwaysOnTop.toggle(); applyAndRefresh() }
+    @objc private func menuRememberFrame() { Settings.shared.rememberFrame.toggle(); applyAndRefresh() }
+    @objc private func menuSnap() { Settings.shared.snapToEdges.toggle(); applyAndRefresh() }
+
+    @objc private func menuOpenAtLogin() {
+        // LoginItem may show alerts; keep the transient popover open while they are up.
+        host?.modalWillBegin()
+        LoginItem.toggle()
+        host?.modalDidEnd()
+    }
+    @objc private func opacityChanged(_ slider: NSSlider) { Settings.shared.opacity = slider.doubleValue; host?.settingsDidChange() }
+
+    @objc private func menuKeepAliveLimit(_ item: NSMenuItem) {
+        Settings.shared.maxKeptAliveTabs = item.tag
+    }
+
+    @objc private func menuSearchEngine(_ item: NSMenuItem) {
+        if let raw = item.representedObject as? String, let engine = SearchEngine(rawValue: raw) {
+            Settings.shared.searchEngine = engine
+        }
+    }
+
+    private func applyAndRefresh() {
+        host?.settingsDidChange()
+        refreshChromeContents()
+    }
+}
+
+// MARK: - TabManagerDelegate
+
+extension BrowserContentViewController: TabManagerDelegate {
+    func tabManagerDidChange(_ manager: TabManager) {
+        stateDidChange()
+    }
+
+    func tabManager(_ manager: TabManager, didMaterialize webView: WKWebView) {
+        _ = view
+        overlay.hide()
+        lastFailedURL = nil
+        webContainer.addSubview(webView)
+        NSLayoutConstraint.activate([
+            webView.leadingAnchor.constraint(equalTo: webContainer.leadingAnchor),
+            webView.trailingAnchor.constraint(equalTo: webContainer.trailingAnchor),
+            webView.topAnchor.constraint(equalTo: webContainer.topAnchor),
+            webView.bottomAnchor.constraint(equalTo: webContainer.bottomAnchor),
+        ])
+        if !addressBar.isFocused { view.window?.makeFirstResponder(webView) }
+    }
+
+    func tabManager(_ manager: TabManager, willDiscard webView: WKWebView) {
+        // Drop the view from the hierarchy; the manager releases the last strong reference right after.
+        webView.removeFromSuperview()
+    }
+}
+
+// MARK: - WebNavigationHandlerDelegate
+
+extension BrowserContentViewController: WebNavigationHandlerDelegate {
+    func navigationHandlerDidStartNavigation() {
+        if !overlay.isHidden { overlay.hide() }
+    }
+
+    func navigationHandler(didFailWith message: String, failingURL: URL?) {
+        lastFailedURL = failingURL
+        overlay.show(message: "Couldn’t load the page.\n\(message)", buttonTitle: "Retry") { [weak self] in
+            guard let self else { return }
+            self.overlay.hide()
+            if let url = self.lastFailedURL { self.tabManager.liveWebView?.load(URLRequest(url: url)) }
+            else { self.tabManager.liveWebView?.reload() }
+        }
+    }
+
+    func navigationHandlerModalWillBegin() { host?.modalWillBegin() }
+    func navigationHandlerModalDidEnd() { host?.modalDidEnd() }
+}

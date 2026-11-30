@@ -1,0 +1,9 @@
+.build/
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+.DS_Store
+
+# Salesforce CLI local metadata (org-specific, not app code)
+.sf/
