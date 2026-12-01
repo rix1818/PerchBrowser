@@ -171,6 +171,21 @@ final class FloatingWindow: NSWindow {
         let s = Settings.shared
         level = s.alwaysOnTop ? .floating : .normal           // 1. Always on top
         alphaValue = CGFloat(max(Config.minOpacity, s.opacity)) // 4. Opacity (clamped: never un-grabbable)
+        applyTitleBarStyle(hidden: s.hideTitleBar)            // 5. Hide title + window buttons
+    }
+
+    /// Hides the title bar entirely: no title, no close / minimize / zoom buttons, and no strip. The content
+    /// extends under the (now invisible) title bar via `fullSizeContentView`. Dragging comes from
+    /// `WindowDragHandle` (top of the content) and from the chrome background (`isMovableByWindowBackground`).
+    /// Resizing is unaffected: the edge/corner band in `sendEvent(_:)` runs before any view gets the click.
+    private func applyTitleBarStyle(hidden: Bool) {
+        if hidden { styleMask.insert(.fullSizeContentView) } else { styleMask.remove(.fullSizeContentView) }
+        titleVisibility = hidden ? .hidden : .visible
+        titlebarAppearsTransparent = hidden
+        isMovableByWindowBackground = hidden
+        for button in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            standardWindowButton(button)?.isHidden = hidden
+        }
     }
 
     /// 2. Remember size & position, else open just below the menu bar icon.

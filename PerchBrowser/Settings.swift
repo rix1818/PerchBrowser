@@ -81,6 +81,7 @@ struct SavedTab: Codable {
 ///
 /// Defaults:
 ///  - alwaysOnTop        = false
+///  - hideTitleBar       = false (hides the title and the close/minimize/zoom buttons)
 ///  - rememberFrame      = true
 ///  - snapToEdges        = false
 ///  - opacity            = 1.0 (clamped to 0.4…1.0)
@@ -96,6 +97,7 @@ final class Settings {
 
     private enum Key {
         static let alwaysOnTop = "perch.alwaysOnTop"
+        static let hideTitleBar = "perch.hideTitleBar"
         static let rememberFrame = "perch.rememberFrame"
         static let snapToEdges = "perch.snapToEdges"
         static let opacity = "perch.opacity"
@@ -110,6 +112,7 @@ final class Settings {
     private init() {
         defaults.register(defaults: [
             Key.alwaysOnTop: false,
+            Key.hideTitleBar: false,
             Key.rememberFrame: true,
             Key.snapToEdges: false,
             Key.opacity: 1.0,
@@ -122,6 +125,11 @@ final class Settings {
     var alwaysOnTop: Bool {
         get { defaults.bool(forKey: Key.alwaysOnTop) }
         set { defaults.set(newValue, forKey: Key.alwaysOnTop) }
+    }
+
+    var hideTitleBar: Bool {
+        get { defaults.bool(forKey: Key.hideTitleBar) }
+        set { defaults.set(newValue, forKey: Key.hideTitleBar) }
     }
 
     var rememberFrame: Bool {

@@ -36,6 +36,17 @@ final class ContentRootView: NSView {
     override func mouseExited(with event: NSEvent) { onMouseExited?() }
 }
 
+// MARK: - Drag handle (floating window with the title bar hidden)
+
+/// Invisible strip along the top of the content. Shown only while the floating window has no title bar, so
+/// there is nothing native to grab. Drag moves the window; double-click zooms it (like a title bar).
+final class WindowDragHandle: NSView {
+    override func mouseDown(with event: NSEvent) {
+        guard let window else { return }
+        if event.clickCount == 2 { window.zoom(nil) } else { window.performDrag(with: event) }
+    }
+}
+
 // MARK: - Overlay used for error + "tap to reload" states
 
 final class StatusOverlayView: NSView {
@@ -114,6 +125,7 @@ final class BrowserContentViewController: NSViewController {
     private let overlay = StatusOverlayView()
     private let chrome = NSVisualEffectView()
     private let tabStrip = TabStripView()
+    private let titleDragHandle = WindowDragHandle()
 
     private var backButton = NSButton()
     private var forwardButton = NSButton()
@@ -239,8 +251,19 @@ final class BrowserContentViewController: NSViewController {
         chrome.state = .active
         chrome.translatesAutoresizingMaskIntoConstraints = false
         chrome.addSubview(column)
+
+        // Below the chrome in z-order, so the nav buttons still get their clicks when the chrome is visible.
+        titleDragHandle.translatesAutoresizingMaskIntoConstraints = false
+        titleDragHandle.isHidden = true
+        root.addSubview(titleDragHandle)
         root.addSubview(chrome)
 
+        NSLayoutConstraint.activate([
+            titleDragHandle.leadingAnchor.constraint(equalTo: root.leadingAnchor),
+            titleDragHandle.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            titleDragHandle.topAnchor.constraint(equalTo: root.topAnchor),
+            titleDragHandle.heightAnchor.constraint(equalToConstant: 22),
+        ])
         NSLayoutConstraint.activate([
             chrome.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             chrome.trailingAnchor.constraint(equalTo: root.trailingAnchor),
@@ -388,6 +411,8 @@ final class BrowserContentViewController: NSViewController {
         reloadButton.image = NSImage(systemSymbolName: loading ? "xmark" : "arrow.clockwise", accessibilityDescription: nil)
         reloadButton.toolTip = loading ? "Stop" : "Reload (⌘R)"
 
+        titleDragHandle.isHidden = !(floating && settings.hideTitleBar)
+
         let pinned = floating && settings.alwaysOnTop
         pinButton.image = NSImage(systemSymbolName: pinned ? "pin.fill" : "pin", accessibilityDescription: "Keep on top")
         pinButton.contentTintColor = pinned ? .controlAccentColor : nil
@@ -497,6 +522,7 @@ final class BrowserContentViewController: NSViewController {
         header.isEnabled = false
         menu.addItem(header)
         menu.addItem(toggle("Always on Top", s.alwaysOnTop, #selector(menuAlwaysOnTop)))
+        menu.addItem(toggle("Hide Title Bar & Buttons", s.hideTitleBar, #selector(menuHideTitleBar)))
         menu.addItem(toggle("Remember Size & Position", s.rememberFrame, #selector(menuRememberFrame)))
         menu.addItem(toggle("Snap to Screen Edges", s.snapToEdges, #selector(menuSnap)))
         menu.addItem(opacityItem())
@@ -587,6 +613,7 @@ final class BrowserContentViewController: NSViewController {
     }
 
     @objc private func menuAlwaysOnTop() { Settings.shared.alwaysOnTop.toggle(); applyAndRefresh() }
+    @objc private func menuHideTitleBar() { Settings.shared.hideTitleBar.toggle(); applyAndRefresh() }
     @objc private func menuRememberFrame() { Settings.shared.rememberFrame.toggle(); applyAndRefresh() }
     @objc private func menuSnap() { Settings.shared.snapToEdges.toggle(); applyAndRefresh() }
 
