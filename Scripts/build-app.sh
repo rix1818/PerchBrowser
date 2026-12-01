@@ -48,8 +48,8 @@ fi
 sed -e 's/\$(EXECUTABLE_NAME)/PerchBrowser/g' \
     -e 's/\$(PRODUCT_NAME)/PerchBrowser/g' \
     -e 's/\$(PRODUCT_BUNDLE_IDENTIFIER)/com.ralmanza.PerchBrowser/g' \
-    -e 's/\$(MARKETING_VERSION)/1.0/g' \
-    -e 's/\$(CURRENT_PROJECT_VERSION)/1/g' \
+    -e 's/\$(MARKETING_VERSION)/1.1/g' \
+    -e 's/\$(CURRENT_PROJECT_VERSION)/2/g' \
     -e 's/\$(MACOSX_DEPLOYMENT_TARGET)/15.0/g' \
     PerchBrowser/Info.plist > "$APP/Contents/Info.plist"
 
