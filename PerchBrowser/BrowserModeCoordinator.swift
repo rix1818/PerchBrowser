@@ -73,8 +73,15 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
         NSApp.activate(ignoringOtherApps: true)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
+        applyPopoverOpacity()
         content.didShow(focusAddress: focusAddress)
         content.refreshChromeContents()
+    }
+
+    /// Opacity setting for the popover. NSPopover owns its window and may create a new one on every `show`,
+    /// so this is applied after each show as well as whenever the setting changes (clamped: never invisible).
+    private func applyPopoverOpacity() {
+        popover.contentViewController?.view.window?.alphaValue = CGFloat(max(Config.minOpacity, Settings.shared.opacity))
     }
 
     func hide() {
@@ -151,6 +158,7 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
 
     func settingsDidChange() {
         floatingWindow?.applySettings()
+        if popover.isShown { applyPopoverOpacity() }
     }
 
     func contentTitleDidChange(_ title: String) {
