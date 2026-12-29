@@ -86,7 +86,6 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
         popover.contentViewController?.view.window?.makeKey()
         applyPopoverOpacity()
         content.didShow(focusAddress: focusAddress)
-        content.refreshChromeContents()
     }
 
     /// Opacity setting for the popover. NSPopover owns its window and may create a new one on every `show`,

@@ -1,4 +1,5 @@
 import AppKit
+import UserNotifications
 import WebKit
 
 protocol WebNavigationHandlerDelegate: AnyObject {
@@ -28,6 +29,30 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
     private var activeDownloads: [ObjectIdentifier: WKDownload] = [:]
     private var popups: [PopupWindow] = []
+
+    /// Finished downloads, newest first (capped), listed in the ••• menu.
+    private(set) var recentDownloads: [URL] = []
+    private let maxRecentDownloads = 5
+
+    /// Only a real .app bundle can post notifications; under `swift run` / tests this stays nil.
+    private lazy var notifier: DownloadNotifier? =
+        Bundle.main.bundleURL.pathExtension == "app" ? DownloadNotifier() : nil
+
+    struct ActiveDownload {
+        let name: String
+        /// nil while the server has not sent a size.
+        let fraction: Double?
+    }
+
+    /// Snapshot for the ••• menu (evaluated only when it opens).
+    var activeDownloadsSnapshot: [ActiveDownload] {
+        activeDownloads.compactMap { id, download -> ActiveDownload? in
+            guard let destination = downloadDestinations[id] else { return nil }
+            let progress = download.progress
+            return ActiveDownload(name: destination.lastPathComponent,
+                                  fraction: progress.totalUnitCount > 0 ? progress.fractionCompleted : nil)
+        }.sorted { $0.name < $1.name }
+    }
 
     private func isPopup(_ webView: WKWebView) -> Bool { popups.contains { $0.webView === webView } }
 
@@ -68,9 +93,11 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
             if (isUserLink || hasNoTarget) && targetsMainFrame {
                 // Cancel and re-issue as a PROGRAMMATIC load. Programmatic loads are not treated as
                 // Universal Links by macOS, so e.g. a YouTube result stays inside the web view instead of
-                // jumping to the YouTube app / Safari.
+                // jumping to the YouTube app / Safari. The original request is reused so the method, body
+                // (`<form target="_blank" method="post">`) and headers such as Referer survive.
                 decisionHandler(.cancel, preferences)
-                DispatchQueue.main.async { webView.load(URLRequest(url: url)) }
+                let request = navigationAction.request
+                DispatchQueue.main.async { webView.load(request) }
                 return
             }
             decisionHandler(.allow, preferences)
@@ -145,7 +172,7 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
         }
         if let url = navigationAction.request.url,
            let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" {
-            webView.load(URLRequest(url: url))
+            webView.load(navigationAction.request)
         }
         return nil
     }
@@ -221,6 +248,7 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
     private func track(_ download: WKDownload) {
         download.delegate = self
         activeDownloads[ObjectIdentifier(download)] = download
+        notifier?.requestAuthorizationIfNeeded() // asked once, at the first download, not at launch
     }
 
     func download(_ download: WKDownload, decideDestinationUsing response: URLResponse,
@@ -243,10 +271,21 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
         completionHandler(dest)
     }
 
+    /// Posts a notification instead of opening Finder, which would steal focus and close the popover.
+    /// Falls back to revealing the file when notifications are unavailable or denied.
     func downloadDidFinish(_ download: WKDownload) {
         let id = ObjectIdentifier(download)
         if let url = downloadDestinations[id] {
-            NSWorkspace.shared.activateFileViewerSelecting([url])
+            recentDownloads.removeAll { $0 == url }
+            recentDownloads.insert(url, at: 0)
+            if recentDownloads.count > maxRecentDownloads { recentDownloads.removeLast() }
+            if let notifier {
+                notifier.post(title: "Download finished", body: url.lastPathComponent, fileURL: url) {
+                    NSWorkspace.shared.activateFileViewerSelecting([url])
+                }
+            } else {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
         }
         downloadDestinations[id] = nil
         activeDownloads[id] = nil
@@ -254,6 +293,10 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
 
     func download(_ download: WKDownload, didFailWithError error: Error, resumeData: Data?) {
         let id = ObjectIdentifier(download)
+        let name = downloadDestinations[id]?.lastPathComponent ?? download.originalRequest?.url?.lastPathComponent
+        notifier?.post(title: "Download failed",
+                       body: [name, error.localizedDescription].compactMap { $0 }.joined(separator: " — "),
+                       fileURL: nil, fallback: nil)
         downloadDestinations[id] = nil
         activeDownloads[id] = nil
     }
@@ -325,5 +368,56 @@ private final class PopupWindow: NSWindow {
 
     deinit {
         urlObservation?.invalidate()
+    }
+}
+
+/// Download notifications. Created on the first download, so ordinary launches never touch UserNotifications.
+/// Clicking a "finished" notification reveals the file in Finder.
+private final class DownloadNotifier: NSObject, UNUserNotificationCenterDelegate {
+    private let center = UNUserNotificationCenter.current()
+    private var requestedAuthorization = false
+
+    override init() {
+        super.init()
+        center.delegate = self
+    }
+
+    func requestAuthorizationIfNeeded() {
+        guard !requestedAuthorization else { return }
+        requestedAuthorization = true
+        center.requestAuthorization(options: [.alert, .sound]) { _, _ in }
+    }
+
+    /// `fallback` runs on the main queue when notifications are not authorized.
+    func post(title: String, body: String, fileURL: URL?, fallback: (() -> Void)?) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.body = body
+        if let fileURL { content.userInfo = ["path": fileURL.path] }
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+
+        center.getNotificationSettings { [center] settings in
+            let allowed = settings.authorizationStatus == .authorized || settings.authorizationStatus == .provisional
+            if allowed {
+                center.add(request)
+            } else if let fallback {
+                DispatchQueue.main.async(execute: fallback)
+            }
+        }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification,
+                                withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void) {
+        completionHandler([.banner, .sound]) // show it even while the popover is open
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse,
+                                withCompletionHandler completionHandler: @escaping () -> Void) {
+        if let path = response.notification.request.content.userInfo["path"] as? String {
+            DispatchQueue.main.async {
+                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
+            }
+        }
+        completionHandler()
     }
 }

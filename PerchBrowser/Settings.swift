@@ -51,6 +51,22 @@ enum Config {
     static let tabPersistDelay: TimeInterval = 1.0
 }
 
+enum AppInfo {
+    static let repositoryURL = URL(string: "https://github.com/rix1818/PerchBrowser")!
+
+    /// "1.1 (2)" from Info.plist; "dev" when run without a bundle (e.g. `swift run`).
+    static var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String
+        let build = info?["CFBundleVersion"] as? String
+        switch (short, build) {
+        case let (s?, b?) where b != s: return "\(s) (\(b))"
+        case let (s?, _): return s
+        default: return "dev"
+        }
+    }
+}
+
 enum SearchEngine: String, CaseIterable {
     case google, duckDuckGo, bing
 

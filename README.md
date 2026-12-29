@@ -93,7 +93,7 @@ PerchBrowser/
   TabModel.swift / TabManager.swift   modelo y suspensión/restauración; aquí se impone “1 WKWebView vivo”
   TabStripView.swift               tira de pestañas
   WebViewFactory.swift             configuración mínima, data store persistente/privado
-  WebNavigationHandler.swift       navegación 100 % dentro de la app, errores, descargas básicas, popups de login
+  WebNavigationHandler.swift       navegación 100 % dentro de la app, errores, descargas + notificaciones, popups de login
   AddressBarController.swift       URL vs búsqueda
   FloatingWindow.swift             NSWindow plano + redimensionado por los 4 bordes y esquinas
   GlobalHotKey.swift               Carbon RegisterEventHotKey (único archivo con Carbon)
@@ -152,6 +152,10 @@ PerchBrowser/
 - Un `WKUserScript` (document start, solo el frame principal) fuerza `target=_self` en enlaces y formularios.
   No se aplica a iframes: un enlace dentro de un embed (p. ej. “Ver en YouTube”) abre en la página, no en el embed.
 - Solo el frame principal puede iniciar descargas; los iframes (anuncios) no.
+- Descargas en `~/Downloads`: al terminar se muestra una notificación (clic → mostrar en Finder; el permiso se
+  pide en la primera descarga). Si las notificaciones están desactivadas, se abre Finder como antes. El menú
+  `•••` lista las descargas en curso (con porcentaje) y las recientes de la sesión.
+- `•••` → *About PerchBrowser…* muestra la versión (leída de `project.pbxproj` al compilar) y un enlace a GitHub.
 - Solo `mailto:`, `tel:`, `facetime:`, `sms:` se entregan al sistema; el resto de esquemas personalizados se descartan.
 - `customUserAgent` de Safari de escritorio; se ignoran los `WebKitErrorDomain` 101/102/204 y las cancelaciones.
 

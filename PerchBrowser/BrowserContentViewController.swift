@@ -556,6 +556,8 @@ final class BrowserContentViewController: NSViewController {
         menu.addItem(engineItem)
         menu.addItem(.separator())
 
+        addDownloadItems(to: menu)
+
         // Unobtrusive RAM readout (evaluated only when the menu opens).
         let mem = NSMenuItem(title: "App memory: \(MemoryReporter.formattedFootprint())", action: nil, keyEquivalent: "")
         mem.isEnabled = false
@@ -572,6 +574,14 @@ final class BrowserContentViewController: NSViewController {
             hk.isEnabled = false
             menu.addItem(hk)
         }
+        menu.addItem(.separator())
+
+        let about = NSMenuItem(title: "About PerchBrowser…", action: #selector(showAbout), keyEquivalent: "")
+        about.target = self
+        menu.addItem(about)
+        let version = NSMenuItem(title: "Version \(AppInfo.version)", action: nil, keyEquivalent: "")
+        version.isEnabled = false
+        menu.addItem(version)
         menu.addItem(.separator())
 
         let quit = NSMenuItem(title: "Quit PerchBrowser", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
@@ -653,9 +663,62 @@ final class BrowserContentViewController: NSViewController {
         }
     }
 
+    /// "Downloads" section, shown only while something is downloading or was downloaded this session.
+    /// Progress is a snapshot taken when the menu opens.
+    private func addDownloadItems(to menu: NSMenu) {
+        let handler = tabManager.navigationHandler
+        let active = handler.activeDownloadsSnapshot
+        let recent = handler.recentDownloads
+        guard !active.isEmpty || !recent.isEmpty else { return }
+
+        let header = NSMenuItem(title: "Downloads", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+
+        for download in active {
+            let percent = download.fraction.map { " — \(Int($0 * 100))%" } ?? " — downloading…"
+            let item = NSMenuItem(title: download.name + percent, action: nil, keyEquivalent: "")
+            item.image = symbol("arrow.down.circle", "Downloading")
+            item.isEnabled = false
+            menu.addItem(item)
+        }
+        for url in recent {
+            let item = NSMenuItem(title: url.lastPathComponent, action: #selector(revealDownload(_:)), keyEquivalent: "")
+            item.target = self
+            item.representedObject = url
+            item.image = symbol("doc", "Downloaded file")
+            item.toolTip = "Show in Finder"
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
+    }
+
+    @objc private func revealDownload(_ item: NSMenuItem) {
+        guard let url = item.representedObject as? URL else { return }
+        if FileManager.default.fileExists(atPath: url.path) {
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+        } else {
+            NSWorkspace.shared.open(url.deletingLastPathComponent()) // moved or deleted: open the folder
+        }
+    }
+
     private func applyAndRefresh() {
         host?.settingsDidChange()
         refreshChromeContents()
+    }
+
+    @objc private func showAbout() {
+        let alert = NSAlert()
+        alert.messageText = "PerchBrowser"
+        alert.informativeText = "Version \(AppInfo.version)\n\nA lightweight menu bar browser built on the system WebKit."
+        alert.icon = NSApp.applicationIconImage
+        alert.addButton(withTitle: "OK")
+        alert.addButton(withTitle: "View on GitHub")
+        host?.modalWillBegin() // keep the transient popover open while the alert is up
+        let response = alert.runModal()
+        host?.modalDidEnd()
+        guard response == .alertSecondButtonReturn else { return }
+        if !tabManager.newTab(url: AppInfo.repositoryURL) { tabManager.navigate(to: AppInfo.repositoryURL) }
     }
 }
 
