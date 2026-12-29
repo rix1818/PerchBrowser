@@ -5,7 +5,6 @@ final class StatusItemController: NSObject {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
 
     var onClick: (() -> Void)?
-    var onToggleTearOff: (() -> Void)?
 
     var button: NSStatusBarButton? { statusItem.button }
 

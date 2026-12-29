@@ -39,12 +39,16 @@ enum Config {
     static let externalSchemes: Set<String> = ["mailto", "tel", "facetime", "sms"]
 
     /// Desktop Safari UA so sites (YouTube, Google…) serve the regular desktop experience.
-    static let desktopUserAgent =
-        "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.5 Safari/605.1.15"
+    /// Reads the installed Safari's version so it doesn't go stale over time.
+    static let desktopUserAgent: String = {
+        let safariVersion = (Bundle(path: "/Applications/Safari.app")?
+            .object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String) ?? "18.5"
+        return "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/\(safariVersion) Safari/605.1.15"
+    }()
 
-    /// Tiny URLCache: the smaller the cache, the smaller the resident footprint.
-    static let urlCacheMemory = 4 * 1024 * 1024
-    static let urlCacheDisk = 32 * 1024 * 1024
+    /// How long title/URL updates may wait before the tab list is written to UserDefaults. Pages that keep
+    /// changing their title (chat unread counts, SPA routes) would otherwise rewrite it on every change.
+    static let tabPersistDelay: TimeInterval = 1.0
 }
 
 enum SearchEngine: String, CaseIterable {

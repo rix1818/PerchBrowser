@@ -79,7 +79,7 @@ solos (alert → OK, confirm → Cancelar) para que no aparezcan encima de la pe
 
 **Verificar “un solo WKWebView vivo”:** abre Activity Monitor, busca `WebContent`. Con varias pestañas abiertas
 debe haber un único `com.apple.WebKit.WebContent` de PerchBrowser (más uno por cada pestaña marcada para background). El menú `•••` muestra además
-`Live web views: 1 · Tabs: N` y la memoria residente del proceso de la app.
+`Live web views: 1 · Tabs: N` y la memoria (`phys_footprint`) del proceso de la app.
 
 ## Estructura
 
@@ -92,13 +92,13 @@ PerchBrowser/
   BrowserContentViewController.swift  tabs + chrome + contenedor del web view (único, se mueve entre hosts)
   TabModel.swift / TabManager.swift   modelo y suspensión/restauración; aquí se impone “1 WKWebView vivo”
   TabStripView.swift               tira de pestañas
-  WebViewFactory.swift             configuración mínima, data store persistente/privado, URLCache pequeña
-  WebNavigationHandler.swift       navegación 100 % dentro de la app, errores, descargas básicas
+  WebViewFactory.swift             configuración mínima, data store persistente/privado
+  WebNavigationHandler.swift       navegación 100 % dentro de la app, errores, descargas básicas, popups de login
   AddressBarController.swift       URL vs búsqueda
   FloatingWindow.swift             NSWindow plano + redimensionado por los 4 bordes y esquinas
   GlobalHotKey.swift               Carbon RegisterEventHotKey (único archivo con Carbon)
   Settings.swift                   UserDefaults tipado + constantes (`Config`)
-  MemoryReporter.swift             tamaño residente (mach_task_basic_info)
+  MemoryReporter.swift             memoria del proceso (phys_footprint, TASK_VM_INFO)
 ```
 
 ## Memory notes
@@ -118,14 +118,23 @@ PerchBrowser/
 - **Idle-suspend opcional:** si la UI permanece oculta `Config.idleSuspendInterval` (10 min) también se suspende la
   pestaña activa; al reabrir se muestra “Tap to reload”. Es un `Timer` de un solo disparo con tolerancia de 30 s
   (se cancela al mostrar), sin polling.
+- **Presión de memoria:** un `DispatchSource` de memory pressure suspende la pestaña activa si la UI está oculta
+  (aviso) y, en estado crítico, detiene también las pestañas en background (conservan la marca y su estado).
+  La página visible nunca se toca mientras el usuario la mira.
+- **Procesos que terminan:** si macOS cierra el proceso WebContent (crash o falta de memoria) no se recarga solo:
+  la pestaña visible muestra “Reload” y una pestaña en background pasa a suspendida. Así se evitan bucles.
+- **Escrituras agrupadas:** los cambios de título/URL se guardan en UserDefaults como mucho una vez por segundo
+  (y al salir); el marco de la ventana flotante se guarda al terminar de moverla o redimensionarla.
 - **Arranque perezoso:** al iniciar solo se restauran metadatos de pestañas; ni ventana, ni vistas de la UI, ni
   WKWebView hasta el primer clic.
 - **Compartido:** un único `WKWebsiteDataStore` (`.default()` o un único `.nonPersistent()` en modo privado, que se
   libera al salir de él). No se usa `WKProcessPool`: desde macOS 12 está deprecado y no tiene efecto.
-- **Configuración mínima:** sin gestos/funciones innecesarias, AirPlay desactivado, `URLCache` de 4 MB / 32 MB.
+- **Configuración mínima:** sin gestos/funciones innecesarias, AirPlay desactivado. (`URLCache.shared` no se
+  configura: WKWebView usa la caché del proceso de red de WebKit, no la de la app.)
 - **UI sin coste en reposo:** la barra se crea con la primera apertura, se muestra con un `DispatchWorkItem` de
   0.45 s (cancelable) y un fundido de 0.12 s (sin animación con *Reduce Motion*); no hay timers periódicos. Solo
-  hay 5 KVO en el web view vivo, invalidados al suspender. El timer de snap solo existe durante un arrastre.
+  hay 5 KVO en el web view vivo, invalidados al suspender. El timer de snap solo existe durante un arrastre. El
+  `MutationObserver` del script de pantalla completa solo observa mientras hay un elemento en pantalla completa.
 - **Ventana flotante efímera:** se destruye al re-acoplar (no queda una ventana vacía en memoria); el mismo
   `BrowserContentViewController` se mueve entre hosts sin reconstruir el stack web.
 - **Medición:** `•••` → *App memory* (proceso de la app; la página vive en `WebContent`). Orientativo: la app sola
@@ -137,8 +146,12 @@ PerchBrowser/
 - `decidePolicyFor … preferences:` cancela los clics en enlaces (`.linkActivated`) y los destinos sin frame
   (`target="_blank"`) y los reemite como `webView.load(URLRequest)` programático: así macOS no los trata como
   Universal Links (YouTube, etc. se quedan en la app).
-- `createWebViewWith` nunca crea ventanas: carga en el web view actual y devuelve `nil`.
-- Un `WKUserScript` (document start, todos los frames) fuerza `target=_self` y redirige `window.open`.
+- `createWebViewWith`: los popups con tamaño (`window.open(url, name, "width=…,height=…")`, p. ej. login con
+  Google o pagos) se abren en una ventanita propia que conserva `window.opener`; el título muestra siempre el
+  dominio. Cualquier otro `window.open` carga en el web view actual.
+- Un `WKUserScript` (document start, solo el frame principal) fuerza `target=_self` en enlaces y formularios.
+  No se aplica a iframes: un enlace dentro de un embed (p. ej. “Ver en YouTube”) abre en la página, no en el embed.
+- Solo el frame principal puede iniciar descargas; los iframes (anuncios) no.
 - Solo `mailto:`, `tel:`, `facetime:`, `sms:` se entregan al sistema; el resto de esquemas personalizados se descartan.
 - `customUserAgent` de Safari de escritorio; se ignoran los `WebKitErrorDomain` 101/102/204 y las cancelaciones.
 

@@ -16,10 +16,16 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
     private let popover = NSPopover()
     private var floatingWindow: FloatingWindow?
     private var idleTimer: Timer?
+    private var memoryPressureSource: DispatchSourceMemoryPressure?
     private var lastPopoverClose = Date.distantPast
     private var modalDepth = 0
 
     var isFloating: Bool { floatingWindow != nil }
+    var isHotKeyRegistered = true
+    /// A minimized window counts as visible: un-minimizing it does not go through `prepareForShow`.
+    private var isVisible: Bool {
+        popover.isShown || floatingWindow.map { $0.isVisible || $0.isMiniaturized } ?? false
+    }
 
     override init() {
         super.init()
@@ -28,6 +34,11 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
         popover.delegate = self
         popover.contentSize = Config.popoverSize
         popover.animates = !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        startMemoryPressureMonitoring()
+    }
+
+    deinit {
+        memoryPressureSource?.cancel()
     }
 
     // MARK: Entry points
@@ -192,6 +203,30 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
     private func cancelIdleTimer() {
         idleTimer?.invalidate()
         idleTimer = nil
+    }
+
+    // MARK: Memory pressure
+
+    /// Reacts to the system running low on memory instead of waiting for the idle timer:
+    ///  - warning:  a hidden browser suspends its foreground tab right away (same as the idle timeout).
+    ///  - critical: additionally stops every kept-alive tab running off screen (they keep their mark and state).
+    /// The page on screen is never touched while the user is looking at it.
+    private func startMemoryPressureMonitoring() {
+        let source = DispatchSource.makeMemoryPressureSource(eventMask: [.warning, .critical], queue: .main)
+        source.setEventHandler { [weak self, weak source] in
+            guard let self, let event = source?.data else { return }
+            self.handleMemoryPressure(critical: event.contains(.critical))
+        }
+        source.activate()
+        memoryPressureSource = source
+    }
+
+    private func handleMemoryPressure(critical: Bool) {
+        if !isVisible && tabManager.liveWebView != nil {
+            cancelIdleTimer()
+            tabManager.suspendForIdle()
+        }
+        if critical { tabManager.releaseBackgroundForMemoryPressure() }
     }
 
     // MARK: Menu commands (forwarded from the main menu)

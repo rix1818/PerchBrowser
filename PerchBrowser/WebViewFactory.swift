@@ -29,15 +29,10 @@ enum WebViewFactory {
         if !Settings.shared.privateMode { privateStore = nil }
     }
 
-    /// Small, bounded cache (see `Config`).
-    static func configureURLCache() {
-        URLCache.shared = URLCache(memoryCapacity: Config.urlCacheMemory,
-                                   diskCapacity: Config.urlCacheDisk,
-                                   directory: nil)
-    }
-
-    /// Forces every `<a target>` to `_self`, routes `window.open` and `<form target>` through normal
-    /// navigation. Belt-and-suspenders for JS-driven clicks (e.g. Google result links).
+    /// Forces every `<a target>` and `<form target>` in the MAIN frame to `_self`. Belt-and-suspenders for
+    /// JS-driven clicks (e.g. Google result links). Main frame only: inside an iframe `_self` would load the
+    /// page into the embed. `window.open` is left alone so sign-in popups keep their `window.opener`;
+    /// `WebNavigationHandler` decides where those open.
     private static let keepNavigationInPlaceScript = """
     (function () {
       if (window.__perchPatched) { return; }
@@ -56,10 +51,6 @@ enum WebViewFactory {
         var f = e.target;
         if (f && f.getAttribute && f.getAttribute('target')) { f.setAttribute('target', '_self'); }
       }, true);
-      window.open = function (url) {
-        if (url) { window.location.href = String(url); }
-        return null;
-      };
     })();
     """
 
@@ -76,6 +67,11 @@ enum WebViewFactory {
       var CONTAINING_BLOCK_PROPS = ['transform', 'filter', 'backdrop-filter', 'perspective', 'contain'];
       var active = null;   // element currently in web fullscreen
       var freed = [];      // ancestors whose containing-block properties were neutralised (restored on exit)
+      // If the page removes the element (e.g. in-page navigation), drop the fullscreen state. Observes only
+      // while something is in web fullscreen, so ordinary pages pay nothing for it.
+      var removalWatcher = new MutationObserver(function () {
+        if (active && !active.isConnected) { leave(); }
+      });
 
       var style = document.createElement('style');
       style.textContent = '.' + CLASS + '{position:fixed !important;top:0 !important;left:0 !important;' +
@@ -120,6 +116,7 @@ enum WebViewFactory {
         active = el;
         el.classList.add(CLASS);
         freeAncestors(el);
+        removalWatcher.observe(document, { childList: true, subtree: true });
         emit(el);
         return Promise.resolve();
       }
@@ -128,6 +125,7 @@ enum WebViewFactory {
         var el = active;
         if (!el) { return Promise.resolve(); }
         active = null;
+        removalWatcher.disconnect();
         el.classList.remove(CLASS);
         restoreAncestors();
         emit(el);
@@ -153,11 +151,6 @@ enum WebViewFactory {
       window.addEventListener('keydown', function (e) {
         if (active && (e.key === 'Escape' || e.key === 'Esc')) { leave(); }
       }, true);
-
-      // If the page removes the element (e.g. in-page navigation), drop the fullscreen state.
-      new MutationObserver(function () {
-        if (active && !active.isConnected) { leave(); }
-      }).observe(document, { childList: true, subtree: true });
     })();
     """
 
@@ -177,7 +170,7 @@ enum WebViewFactory {
 
         let script = WKUserScript(source: keepNavigationInPlaceScript,
                                   injectionTime: .atDocumentStart,
-                                  forMainFrameOnly: false)
+                                  forMainFrameOnly: true)
         config.userContentController.addUserScript(script)
 
         let fullscreenScript = WKUserScript(source: webFullscreenScript,

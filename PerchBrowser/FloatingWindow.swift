@@ -25,8 +25,9 @@ final class FloatingWindow: NSWindow {
 
     private let content: BrowserContentViewController
     private let container = NSView(frame: NSRect(origin: .zero, size: Config.popoverSize))
-    private var snapTimer: Timer?
+    private var settleTimer: Timer?
     private var isSnapping = false
+    private var movedByMouse = false
 
     init(content: BrowserContentViewController) {
         self.content = content
@@ -56,7 +57,7 @@ final class FloatingWindow: NSWindow {
     }
 
     deinit {
-        snapTimer?.invalidate()
+        settleTimer?.invalidate()
     }
 
     /// Pins the shared content view to the window's edges.
@@ -75,6 +76,11 @@ final class FloatingWindow: NSWindow {
 
     /// Releases the shared content controller so it can be re-hosted (popover) without a reload.
     func relinquishContent() {
+        if settleTimer != nil { // a move/resize that has not been saved yet
+            settleTimer?.invalidate()
+            settleTimer = nil
+            if Settings.shared.rememberFrame { Settings.shared.floatingFrame = frame }
+        }
         content.view.removeFromSuperview() // also drops the pinning constraints
         content.view.translatesAutoresizingMaskIntoConstraints = true // the state NSPopover expects
         contentView = NSView()
@@ -212,28 +218,36 @@ final class FloatingWindow: NSWindow {
         NSScreen.screens.contains { $0.visibleFrame.intersects(rect) }
     }
 
+    /// Move/resize notifications arrive on every step of a drag. Saving and snapping wait until the frame
+    /// settles (mouse released), so a drag costs one UserDefaults write and snapping never fights the user.
     @objc private func frameDidChange() {
-        if Settings.shared.rememberFrame && !isSnapping { Settings.shared.floatingFrame = frame }
-        // Snapping runs once the drag settles (mouse released) so it never fights the user's drag.
-        if Settings.shared.snapToEdges && !isSnapping && NSEvent.pressedMouseButtons & 1 != 0 {
-            snapTimer?.invalidate()
-            snapTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: false) { [weak self] _ in
-                self?.snapIfNeeded()
-            }
-            snapTimer?.tolerance = 0.05
+        guard !isSnapping else { return }
+        if NSEvent.pressedMouseButtons & 1 != 0 { movedByMouse = true }
+        scheduleSettleCheck()
+    }
+
+    private func scheduleSettleCheck() {
+        settleTimer?.invalidate()
+        settleTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: false) { [weak self] _ in
+            self?.frameDidSettle()
         }
+        settleTimer?.tolerance = 0.05
+    }
+
+    private func frameDidSettle() {
+        if NSEvent.pressedMouseButtons & 1 != 0 { // still dragging: check again once released
+            scheduleSettleCheck()
+            return
+        }
+        settleTimer = nil
+        if movedByMouse && Settings.shared.snapToEdges { snapIfNeeded() }
+        movedByMouse = false
+        if Settings.shared.rememberFrame { Settings.shared.floatingFrame = frame }
     }
 
     /// 3. Snap to the nearest screen edge/corner within a threshold, respecting `visibleFrame`
     /// (menu bar / notch / Dock insets).
     private func snapIfNeeded() {
-        guard Settings.shared.snapToEdges else { return }
-        if NSEvent.pressedMouseButtons & 1 != 0 { // still dragging: check again once released
-            snapTimer = Timer.scheduledTimer(withTimeInterval: 0.12, repeats: false) { [weak self] _ in
-                self?.snapIfNeeded()
-            }
-            return
-        }
         guard let visible = (screen ?? NSScreen.main)?.visibleFrame else { return }
         let t = Config.snapThreshold
         var origin = frame.origin
@@ -245,6 +259,5 @@ final class FloatingWindow: NSWindow {
         isSnapping = true
         setFrameOrigin(origin)
         isSnapping = false
-        if Settings.shared.rememberFrame { Settings.shared.floatingFrame = frame }
     }
 }

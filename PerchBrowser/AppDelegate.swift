@@ -7,8 +7,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotKey: GlobalHotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        WebViewFactory.configureURLCache()
-
         coordinator = BrowserModeCoordinator() // restores tab metadata only
         coordinator.startKeptAliveTabs()       // the only web views created at launch: tabs marked "keep running"
         installMainMenu()
@@ -20,12 +18,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         hotKey = GlobalHotKey(keyCode: Config.hotKeyCode, modifiers: Config.hotKeyModifiers) { [weak self] in
             self?.coordinator.toggleFromHotKey()
         }
+        coordinator.isHotKeyRegistered = (hotKey != nil)
         if hotKey == nil {
             NSLog("PerchBrowser: could not register the global hotkey (already taken by another app?)")
         }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { false }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        coordinator.tabManager.flushPendingPersist()
+    }
 
     // MARK: Main menu
     //

@@ -4,6 +4,7 @@ import WebKit
 /// What the content controller needs from whoever is hosting it (popover or floating window).
 protocol BrowserHost: AnyObject {
     var isFloating: Bool { get }
+    var isHotKeyRegistered: Bool { get }
     func tearOff()
     func dock()
     func settingsDidChange()
@@ -408,22 +409,21 @@ final class BrowserContentViewController: NSViewController {
         forwardButton.isEnabled = webView?.canGoForward ?? false
 
         let loading = webView?.isLoading ?? false
-        reloadButton.image = NSImage(systemSymbolName: loading ? "xmark" : "arrow.clockwise", accessibilityDescription: nil)
+        reloadButton.image = symbol(loading ? "xmark" : "arrow.clockwise", "Reload")
         reloadButton.toolTip = loading ? "Stop" : "Reload (⌘R)"
 
         titleDragHandle.isHidden = !(floating && settings.hideTitleBar)
 
         let pinned = floating && settings.alwaysOnTop
-        pinButton.image = NSImage(systemSymbolName: pinned ? "pin.fill" : "pin", accessibilityDescription: "Keep on top")
+        pinButton.image = symbol(pinned ? "pin.fill" : "pin", "Keep on top")
         pinButton.contentTintColor = pinned ? .controlAccentColor : nil
         pinButton.toolTip = pinned ? "Always on top: on" : "Keep on top (tears off into a floating window)"
 
-        modeButton.image = NSImage(systemSymbolName: floating ? "arrow.down.left.square" : "arrow.up.forward.square",
-                                   accessibilityDescription: nil)
+        modeButton.image = symbol(floating ? "arrow.down.left.square" : "arrow.up.forward.square", "Tear off")
         modeButton.toolTip = floating ? "Re-dock into menu bar" : "Tear off into a window"
 
         let isPrivate = settings.privateMode
-        privateButton.image = NSImage(systemSymbolName: isPrivate ? "eye.slash.fill" : "eye.slash", accessibilityDescription: "Private mode")
+        privateButton.image = symbol(isPrivate ? "eye.slash.fill" : "eye.slash", "Private mode")
         privateButton.contentTintColor = isPrivate ? .controlAccentColor : nil
         privateButton.toolTip = isPrivate ? "Private session (nothing is saved). Click to leave." : "Switch to a private session"
         addressBar.setPlaceholder(private: isPrivate)
@@ -434,6 +434,16 @@ final class BrowserContentViewController: NSViewController {
                               isSelected: $0.offset == tabManager.selectedIndex,
                               keepAlive: $0.element.keepAlive)
         }, canAddTab: tabManager.canAddTab)
+    }
+
+    /// The chrome refreshes on every load/back-forward change; reuse symbol images instead of rebuilding them.
+    private var symbolCache: [String: NSImage] = [:]
+
+    private func symbol(_ name: String, _ description: String) -> NSImage? {
+        if let cached = symbolCache[name] { return cached }
+        let image = NSImage(systemSymbolName: name, accessibilityDescription: description)
+        symbolCache[name] = image
+        return image
     }
 
     // MARK: Commands (buttons + main-menu key equivalents)
@@ -547,13 +557,21 @@ final class BrowserContentViewController: NSViewController {
         menu.addItem(.separator())
 
         // Unobtrusive RAM readout (evaluated only when the menu opens).
-        let mem = NSMenuItem(title: "App memory: \(MemoryReporter.formattedResident())", action: nil, keyEquivalent: "")
+        let mem = NSMenuItem(title: "App memory: \(MemoryReporter.formattedFootprint())", action: nil, keyEquivalent: "")
         mem.isEnabled = false
         menu.addItem(mem)
+        let pagesNote = NSMenuItem(title: "Pages use separate WebKit processes (not included)", action: nil, keyEquivalent: "")
+        pagesNote.isEnabled = false
+        menu.addItem(pagesNote)
         let live = NSMenuItem(title: "Live web views: \(tabManager.liveWebViewCount) · Tabs: \(tabManager.tabs.count)",
                               action: nil, keyEquivalent: "")
         live.isEnabled = false
         menu.addItem(live)
+        if host?.isHotKeyRegistered == false {
+            let hk = NSMenuItem(title: "Hotkey ⌘⌥B unavailable (in use by another app)", action: nil, keyEquivalent: "")
+            hk.isEnabled = false
+            menu.addItem(hk)
+        }
         menu.addItem(.separator())
 
         let quit = NSMenuItem(title: "Quit PerchBrowser", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
@@ -687,4 +705,18 @@ extension BrowserContentViewController: WebNavigationHandlerDelegate {
 
     func navigationHandlerModalWillBegin() { host?.modalWillBegin() }
     func navigationHandlerModalDidEnd() { host?.modalDidEnd() }
+
+    func navigationHandlerWebContentDidTerminate() {
+        lastFailedURL = nil
+        overlay.show(message: "This page stopped working.\nmacOS may have closed it to free memory.",
+                     buttonTitle: "Reload") { [weak self] in
+            guard let self, let webView = self.tabManager.liveWebView else { return }
+            self.overlay.hide()
+            if webView.url == nil, let url = self.tabManager.selectedTab.url {
+                webView.load(URLRequest(url: url))
+            } else {
+                webView.reload()
+            }
+        }
+    }
 }

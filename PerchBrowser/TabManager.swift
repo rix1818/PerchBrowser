@@ -53,6 +53,9 @@ final class TabManager {
     let navigationHandler = WebNavigationHandler()
     weak var delegate: TabManagerDelegate?
 
+    private enum Persist { case now, coalesced, skip }
+    private var pendingPersist: DispatchWorkItem?
+
     /// The web view on screen (nil while suspended). Background tabs never drive the UI.
     var liveWebView: WKWebView? { foreground?.webView }
     var liveWebViewCount: Int { (foreground == nil ? 0 : 1) + background.count }
@@ -65,6 +68,9 @@ final class TabManager {
     init() {
         restoreFromSettings()
         navigationHandler.isForeground = { [weak self] webView in self?.foreground?.webView === webView }
+        navigationHandler.onBackgroundProcessTerminated = { [weak self] webView in
+            self?.releaseTerminatedBackground(webView)
+        }
     }
 
     private func restoreFromSettings() {
@@ -167,13 +173,28 @@ final class TabManager {
         webView.stopLoading()
         webView.navigationDelegate = nil
         webView.uiDelegate = nil
-        webView.configuration.userContentController.removeAllUserScripts()
         webView.removeFromSuperview()
     }
 
-    private func releaseAllBackground() {
-        background.values.forEach { destroy($0, captureState: false) }
+    private func releaseAllBackground(captureState: Bool) {
+        background.values.forEach { destroy($0, captureState: captureState) }
         background.removeAll()
+    }
+
+    /// Memory-pressure policy: stops every kept-alive tab running off screen. They stay marked and keep their
+    /// state, so each one resumes (and runs in background again) the next time the user opens it.
+    func releaseBackgroundForMemoryPressure() {
+        guard !background.isEmpty else { return }
+        releaseAllBackground(captureState: true)
+        changed(.skip)
+    }
+
+    /// A parked tab whose web process died is turned back into a plain suspended tab instead of being reloaded.
+    private func releaseTerminatedBackground(_ webView: WKWebView) {
+        guard let entry = background.first(where: { $0.value.webView === webView }) else { return }
+        background[entry.key] = nil
+        destroy(entry.value, captureState: true)
+        changed(.skip)
     }
 
     /// Idle policy: the UI has been hidden for `Config.idleSuspendInterval`.
@@ -292,8 +313,9 @@ final class TabManager {
 
     /// Switching modes swaps the data store: it starts a FRESH session instead of migrating state.
     func setPrivateMode(_ on: Bool) {
+        flushPendingPersist()
         suspendForeground(discard: true)
-        releaseAllBackground()
+        releaseAllBackground(captureState: false)
         Settings.shared.privateMode = on
         WebViewFactory.privateModeDidChange()
         isIdleSuspended = false
@@ -302,28 +324,56 @@ final class TabManager {
         changed()
     }
 
-    // MARK: Observation (4 tiny KVO tokens per live web view)
+    // MARK: Observation (5 tiny KVO tokens per live web view)
 
+    /// Off-screen (kept-alive) tabs only update their title in the tab strip; their URL is saved but not
+    /// shown, and their loading / back-forward state never drives the chrome.
     private func observe(_ live: LiveTab) {
         let tab = live.tab
         live.observations = [
             live.webView.observe(\.title) { [weak self, weak tab] wv, _ in
                 tab?.title = wv.title ?? ""
-                self?.changed()
+                self?.changed(.coalesced)
             },
             live.webView.observe(\.url) { [weak self, weak tab] wv, _ in
                 if let url = wv.url { tab?.url = url }
-                self?.changed()
+                guard let self else { return }
+                if self.isOnScreen(wv) { self.changed(.coalesced) } else { self.schedulePersist() }
             },
-            live.webView.observe(\.canGoBack) { [weak self] _, _ in self?.changed(persist: false) },
-            live.webView.observe(\.canGoForward) { [weak self] _, _ in self?.changed(persist: false) },
-            live.webView.observe(\.isLoading) { [weak self] _, _ in self?.changed(persist: false) },
+            live.webView.observe(\.canGoBack) { [weak self] wv, _ in self?.chromeStateChanged(wv) },
+            live.webView.observe(\.canGoForward) { [weak self] wv, _ in self?.chromeStateChanged(wv) },
+            live.webView.observe(\.isLoading) { [weak self] wv, _ in self?.chromeStateChanged(wv) },
         ]
     }
 
-    private func changed(persist: Bool = true) {
-        if persist { persistTabs() }
+    private func isOnScreen(_ webView: WKWebView) -> Bool { foreground?.webView === webView }
+
+    private func chromeStateChanged(_ webView: WKWebView) {
+        if isOnScreen(webView) { changed(.skip) }
+    }
+
+    private func changed(_ persist: Persist = .now) {
+        switch persist {
+        case .now: flushPendingPersist(force: true)
+        case .coalesced: schedulePersist()
+        case .skip: break
+        }
         delegate?.tabManagerDidChange(self)
+    }
+
+    private func schedulePersist() {
+        guard pendingPersist == nil else { return }
+        let item = DispatchWorkItem { [weak self] in self?.flushPendingPersist() }
+        pendingPersist = item
+        DispatchQueue.main.asyncAfter(deadline: .now() + Config.tabPersistDelay, execute: item)
+    }
+
+    /// Writes the tab list now if a coalesced write is pending (or always, with `force`). Called at quit too.
+    func flushPendingPersist(force: Bool = false) {
+        guard force || pendingPersist != nil else { return }
+        pendingPersist?.cancel()
+        pendingPersist = nil
+        persistTabs()
     }
 
     /// Never writes tab data while private. The persistent tab list is kept intact for when the user leaves private mode.
