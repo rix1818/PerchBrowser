@@ -44,12 +44,20 @@ if [ -n "$XCODE_DEV" ]; then
     rm -rf "$ICON_OUT"
 fi
 
-# Resolve the Xcode build variables used in Info.plist.
+# Resolve the Xcode build variables used in Info.plist (single source of truth: project.pbxproj).
+PBX="PerchBrowser.xcodeproj/project.pbxproj"
+pbx_val() {
+    awk -F'= ' -v k="$1" '$0 ~ k" = " { gsub(/;/, "", $2); print $2; exit }' "$PBX"
+}
+BUNDLE_ID="$(pbx_val PRODUCT_BUNDLE_IDENTIFIER)"
+VERSION="$(pbx_val MARKETING_VERSION)"
+BUILD_NUM="$(pbx_val CURRENT_PROJECT_VERSION)"
+
 sed -e 's/\$(EXECUTABLE_NAME)/PerchBrowser/g' \
     -e 's/\$(PRODUCT_NAME)/PerchBrowser/g' \
-    -e 's/\$(PRODUCT_BUNDLE_IDENTIFIER)/com.ralmanza.PerchBrowser/g' \
-    -e 's/\$(MARKETING_VERSION)/1.1/g' \
-    -e 's/\$(CURRENT_PROJECT_VERSION)/2/g' \
+    -e "s/\$(PRODUCT_BUNDLE_IDENTIFIER)/${BUNDLE_ID}/g" \
+    -e "s/\$(MARKETING_VERSION)/${VERSION}/g" \
+    -e "s/\$(CURRENT_PROJECT_VERSION)/${BUILD_NUM}/g" \
     -e 's/\$(MACOSX_DEPLOYMENT_TARGET)/15.0/g' \
     PerchBrowser/Info.plist > "$APP/Contents/Info.plist"
 
