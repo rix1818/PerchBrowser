@@ -181,6 +181,9 @@ enum WebViewFactory {
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = Config.desktopUserAgent
         webView.allowsBackForwardNavigationGestures = true
+        // Lets Safari's Develop menu inspect the page (Settings → Advanced → Show features for web developers).
+        // Inspecting costs nothing until the inspector is actually opened.
+        webView.isInspectable = true
         webView.translatesAutoresizingMaskIntoConstraints = false
         return webView
     }

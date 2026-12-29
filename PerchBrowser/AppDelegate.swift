@@ -42,6 +42,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // App menu
         let appItem = NSMenuItem()
         let appMenu = NSMenu(title: "PerchBrowser")
+        let settings = NSMenuItem(title: "Settings…", action: #selector(BrowserModeCoordinator.openSettings(_:)), keyEquivalent: ",")
+        settings.target = coordinator
+        appMenu.addItem(settings)
+        appMenu.addItem(.separator())
         appMenu.addItem(NSMenuItem(title: "Quit PerchBrowser", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         appItem.submenu = appMenu
         main.addItem(appItem)
@@ -83,6 +87,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         add("Open Address Bar", #selector(BrowserModeCoordinator.focusAddressBar(_:)), "l")
         add("Tear Off / Re-dock", #selector(BrowserModeCoordinator.toggleTearOff(_:)), "d", [.command, .shift])
         add("Keep Tab Running in Background", #selector(BrowserModeCoordinator.toggleKeepAlive(_:)), "k", [.command, .shift])
+        browser.addItem(.separator())
+        add("Find in Page…", #selector(BrowserModeCoordinator.find(_:)), "f")
+        add("Find Next", #selector(BrowserModeCoordinator.findNext(_:)), "g")
+        add("Find Previous", #selector(BrowserModeCoordinator.findPrevious(_:)), "g", [.command, .shift])
+        browser.addItem(.separator())
+        add("Zoom In", #selector(BrowserModeCoordinator.zoomIn(_:)), "=")
+        add("Zoom Out", #selector(BrowserModeCoordinator.zoomOut(_:)), "-")
+        add("Actual Size", #selector(BrowserModeCoordinator.actualSize(_:)), "0")
+        browser.addItem(.separator())
+        add("Save as PDF…", #selector(BrowserModeCoordinator.savePDF(_:)), "s", [.command, .shift])
+        add("Print…", #selector(BrowserModeCoordinator.printPage(_:)), "p")
         browserItem.submenu = browser
         main.addItem(browserItem)
 

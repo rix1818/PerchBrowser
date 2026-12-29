@@ -14,6 +14,7 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
     weak var statusButton: NSStatusBarButton?
 
     private let popover = NSPopover()
+    private let settingsWindow = SettingsWindowController()
     private var floatingWindow: FloatingWindow?
     private var idleTimer: Timer?
     private var memoryPressureSource: DispatchSourceMemoryPressure?
@@ -191,8 +192,13 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
     private func contentDidHide() {
         cancelIdleTimer()
         guard tabManager.liveWebView != nil else { return }
-        let timer = Timer(timeInterval: Config.idleSuspendInterval, repeats: false) { [weak self] _ in
-            self?.tabManager.suspendForIdle()
+        // Battery saver pauses media as soon as the browser is hidden, and nothing else waits for the timer.
+        if Settings.shared.batterySaver { tabManager.liveWebView?.pauseAllMediaPlayback {} }
+        guard let interval = Settings.shared.effectiveIdleInterval else { return } // "never"
+        let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.tabManager.suspendForIdle()
+            if Settings.shared.batterySaver { self.tabManager.releaseBackgroundForMemoryPressure() }
         }
         timer.tolerance = 30 // let the system coalesce the wake-up
         RunLoop.main.add(timer, forMode: .common)
@@ -240,6 +246,20 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
     @objc func focusAddressBar(_ sender: Any?) { if content.isViewLoaded { content.focusAddressBar() } }
     @objc func toggleTearOff(_ sender: Any?) { if isFloating { dock() } else if popover.isShown { tearOff() } }
     @objc func toggleKeepAlive(_ sender: Any?) { if content.isViewLoaded { content.toggleKeepAliveCurrentTab() } }
+    @objc func find(_ sender: Any?) { if content.isViewLoaded { content.showFind() } }
+    @objc func findNext(_ sender: Any?) { if content.isViewLoaded { content.findNextMatch() } }
+    @objc func findPrevious(_ sender: Any?) { if content.isViewLoaded { content.findPreviousMatch() } }
+    @objc func zoomIn(_ sender: Any?) { if content.isViewLoaded { content.zoomIn() } }
+    @objc func zoomOut(_ sender: Any?) { if content.isViewLoaded { content.zoomOut() } }
+    @objc func actualSize(_ sender: Any?) { if content.isViewLoaded { content.actualSize() } }
+    @objc func savePDF(_ sender: Any?) { if content.isViewLoaded { content.savePDF() } }
+    @objc func printPage(_ sender: Any?) { if content.isViewLoaded { content.printPage() } }
+    @objc func openSettings(_ sender: Any?) { showSettings() }
+
+    /// Opens the Settings window (⌘,). The window is built on first open and released when it closes.
+    func showSettings() {
+        settingsWindow.show()
+    }
 
     /// Launch-time: resumes the tabs marked "keep running in background" (no popover needed).
     func startKeptAliveTabs() { tabManager.startKeptAliveTabs() }

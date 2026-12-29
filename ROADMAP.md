@@ -20,14 +20,16 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
 ## Phases
 
 ### Phase 1: Foundation (v1.3)
-- [ ] SwiftUI Settings window (⌘,) and a feature registry: switch, memory estimates, Measure button.
-- [ ] Idle-suspend presets: 2, 5, 10 or 30 minutes, or never (currently fixed at 10 minutes).
-- [ ] Manual battery-saver switch: suspends background tabs sooner, uses a shorter idle timeout and pauses hidden media.
-- [ ] Up to 16 tabs, with a scrolling tab strip (currently 8).
-- [ ] Find in page (⌘F, ⌘G, ⇧⌘G).
-- [ ] Page zoom (⌘+ / ⌘− / ⌘0), remembered per site.
-- [ ] Save page as PDF and print.
-- [ ] Safari Web Inspector for pages (`isInspectable`).
+- [x] SwiftUI Settings window (⌘,), built only when opened, with a Measure button and cost notes. (Simplified: the
+      cost notes are in the Settings view, not a generic feature registry yet.)
+- [x] Idle-suspend presets: 2, 5, 10 or 30 minutes, or never (default 10).
+- [x] Manual battery-saver switch: caps the idle timeout at 2 minutes, releases background tabs (they keep their
+      mark) and pauses media when the browser is hidden.
+- [x] Up to 16 tabs, with a scrolling tab strip (tabs keep at least 72 pt each).
+- [x] Find in page (⌘F, ⌘G, ⇧⌘G, Esc).
+- [x] Page zoom (⌘= / ⌘− / ⌘0), remembered per site (not stored in private mode).
+- [x] Save page as PDF (⇧⌘S) and print (⌘P).
+- [x] Safari Web Inspector for pages (`isInspectable`).
 
 ### Phase 2: Privacy (v1.4)
 - [ ] Content blocking with `WKContentRuleList`, using EasyList (ads), EasyPrivacy (trackers) and EasyList Cookie

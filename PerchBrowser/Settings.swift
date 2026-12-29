@@ -8,17 +8,26 @@ enum Config {
     static let defaultSearchTemplate = "https://www.google.com/search?q=%@"
     static let homeURL = URL(string: "https://www.google.com")!
 
-    /// Soft cap on the number of tabs. Only ONE of them is ever backed by a live WKWebView.
-    static let maxTabs = 8
+    /// Soft cap on the number of tabs. Only ONE of them is ever backed by a live WKWebView; the rest are
+    /// plain data, so a long tab strip costs almost nothing. The strip scrolls past the popover width.
+    static let maxTabs = 16
 
     /// How many tabs the user may mark "keep running in background". Each one is a whole web process that
-    /// never sleeps, so the default is small to protect the low-RAM goal. The user can change it in the
-    /// `•••` menu, within `1...maxTabs`.
+    /// never sleeps, so the cap is small to protect the low-RAM goal.
+    static let maxKeptAliveLimit = 8
     static let defaultMaxKeptAliveTabs = 3
 
-    /// How long the UI may stay hidden before even the foreground tab is suspended.
-    /// Conservative on purpose so a normal quick reopen never reloads.
-    static let idleSuspendInterval: TimeInterval = 10 * 60
+    /// Hidden-browser idle suspend. 10 minutes is conservative on purpose so a normal quick reopen never reloads.
+    /// Presets offered in Settings; 0 means "never".
+    static let idleSuspendPresets = [2, 5, 10, 30, 0]
+    static let defaultIdleSuspendMinutes = 10
+
+    /// Battery saver: the idle timeout is capped at this while it is on, and hidden media is paused.
+    static let batterySaverIdleMinutes = 2
+
+    /// Page zoom steps, applied per ⌘+ / ⌘−.
+    static let zoomRange: ClosedRange<Double> = 0.3...3.0
+    static let zoomStep = 1.1
 
     /// Global hotkey: ⌘⌥B (kVK_ANSI_B = 11).
     static let hotKeyCode: UInt32 = UInt32(kVK_ANSI_B)
@@ -105,7 +114,10 @@ struct SavedTab: Codable {
 ///  - rememberFrame      = true
 ///  - snapToEdges        = false
 ///  - opacity            = 1.0 (clamped to 0.4…1.0)
-///  - maxKeptAliveTabs   = 3 (clamped to 1…Config.maxTabs)
+///  - maxKeptAliveTabs   = 3 (clamped to 1…Config.maxKeptAliveLimit)
+///  - idleSuspendMinutes = 10 (presets in Config.idleSuspendPresets; 0 = never)
+///  - batterySaver       = false
+///  - pageZooms          = {} (per host; never written in private mode)
 ///  - privateMode        = false (persistent session)
 ///  - searchEngine       = Google
 ///
@@ -115,7 +127,11 @@ final class Settings {
 
     private let defaults = UserDefaults.standard
 
-    private enum Key {
+    /// Keys are shared with the SwiftUI Settings window (`@AppStorage`), so they must stay in sync with it.
+    enum Key {
+        static let idleSuspendMinutes = "perch.idleSuspendMinutes"
+        static let batterySaver = "perch.batterySaver"
+        static let pageZooms = "perch.pageZooms"
         static let alwaysOnTop = "perch.alwaysOnTop"
         static let hideTitleBar = "perch.hideTitleBar"
         static let rememberFrame = "perch.rememberFrame"
@@ -139,7 +155,45 @@ final class Settings {
             Key.privateMode: false,
             Key.maxKeptAliveTabs: Config.defaultMaxKeptAliveTabs,
             Key.searchEngine: SearchEngine.google.rawValue,
+            Key.idleSuspendMinutes: Config.defaultIdleSuspendMinutes,
+            Key.batterySaver: false,
         ])
+    }
+
+    /// Minutes the browser may stay hidden before its tab is suspended; 0 = never.
+    var idleSuspendMinutes: Int {
+        get {
+            let value = defaults.integer(forKey: Key.idleSuspendMinutes)
+            return Config.idleSuspendPresets.contains(value) ? value : Config.defaultIdleSuspendMinutes
+        }
+        set { defaults.set(newValue, forKey: Key.idleSuspendMinutes) }
+    }
+
+    var batterySaver: Bool {
+        get { defaults.bool(forKey: Key.batterySaver) }
+        set { defaults.set(newValue, forKey: Key.batterySaver) }
+    }
+
+    /// The hidden-browser idle timeout in effect right now, or nil when suspension is off.
+    /// Battery saver caps it (and "never" becomes the battery-saver timeout).
+    var effectiveIdleInterval: TimeInterval? {
+        let minutes = idleSuspendMinutes
+        if batterySaver {
+            let saver = Config.batterySaverIdleMinutes
+            return TimeInterval(minutes == 0 ? saver : min(minutes, saver)) * 60
+        }
+        return minutes == 0 ? nil : TimeInterval(minutes) * 60
+    }
+
+    /// Zoom remembered per host (⌘+ / ⌘− / ⌘0). Never written in private mode.
+    func pageZoom(forHost host: String) -> Double? {
+        (defaults.dictionary(forKey: Key.pageZooms) as? [String: Double])?[host]
+    }
+
+    func setPageZoom(_ zoom: Double?, forHost host: String) {
+        var all = (defaults.dictionary(forKey: Key.pageZooms) as? [String: Double]) ?? [:]
+        if let zoom, abs(zoom - 1) > 0.001 { all[host] = zoom } else { all[host] = nil }
+        defaults.set(all, forKey: Key.pageZooms)
     }
 
     var alwaysOnTop: Bool {
@@ -175,8 +229,8 @@ final class Settings {
     /// Upper bound for tabs marked "keep running in background". Lowering it never stops tabs that are
     /// already marked; it only blocks marking more.
     var maxKeptAliveTabs: Int {
-        get { min(Config.maxTabs, max(1, defaults.integer(forKey: Key.maxKeptAliveTabs))) }
-        set { defaults.set(min(Config.maxTabs, max(1, newValue)), forKey: Key.maxKeptAliveTabs) }
+        get { min(Config.maxKeptAliveLimit, max(1, defaults.integer(forKey: Key.maxKeptAliveTabs))) }
+        set { defaults.set(min(Config.maxKeptAliveLimit, max(1, newValue)), forKey: Key.maxKeptAliveTabs) }
     }
 
     var searchEngine: SearchEngine {
