@@ -12,5 +12,9 @@ let package = Package(
             path: "PerchBrowser",
             exclude: ["Info.plist", "PerchBrowser.entitlements", "Assets.xcassets", "AppIcon.icon", "AppIcon.icns"]
         ),
+        .testTarget(
+            name: "PerchBrowserTests",
+            dependencies: ["PerchBrowser"]
+        ),
     ]
 )
