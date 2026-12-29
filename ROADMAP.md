@@ -1,0 +1,106 @@
+# PerchBrowser Roadmap
+
+This roadmap compares PerchBrowser with *What a Modern Web Browser Should Have* (privacy, performance,
+tab ergonomics, built-in tools, AI). The decisions below come from a design interview held on 2026-12-29.
+PerchBrowser stays a small, low-memory menu bar browser built on the system `WKWebView`.
+
+## Ground rules
+
+- **Who uses it:** media (YouTube, music), web apps kept running, developer work, reading, and use as a secondary browser.
+- **Distribution:** GitHub releases. There is no Developer ID yet, so builds are ad-hoc signed and the README
+  explains the first-launch *right-click → Open* step.
+- **Every feature can be turned off.** Each feature has a switch in the Settings window. Next to it, Settings
+  shows the documented memory cost (while idle, while active, on disk), plus a **Measure** button that records
+  the app's footprint before and after toggling.
+- **Settings:** a new SwiftUI Settings window (⌘,), loaded only when opened. The `•••` menu keeps only quick toggles.
+- **Network:** the app makes its own requests (e.g. blocklist updates) only when the user opts in.
+- **Delivery:** one phase at a time, each on its own branch with a pull request, tests, a version bump and a
+  README update.
+
+## Phases
+
+### Phase 1: Foundation (v1.3)
+- [ ] SwiftUI Settings window (⌘,) and a feature registry: switch, memory estimates, Measure button.
+- [ ] Idle-suspend presets: 2, 5, 10 or 30 minutes, or never (currently fixed at 10 minutes).
+- [ ] Manual battery-saver switch: suspends background tabs sooner, uses a shorter idle timeout and pauses hidden media.
+- [ ] Up to 16 tabs, with a scrolling tab strip (currently 8).
+- [ ] Find in page (⌘F, ⌘G, ⇧⌘G).
+- [ ] Page zoom (⌘+ / ⌘− / ⌘0), remembered per site.
+- [ ] Save page as PDF and print.
+- [ ] Safari Web Inspector for pages (`isInspectable`).
+
+### Phase 2: Privacy (v1.4)
+- [ ] Content blocking with `WKContentRuleList`, using EasyList (ads), EasyPrivacy (trackers) and EasyList Cookie
+      (cookie banners). Each category can be switched on or off.
+- [ ] A converter from Adblock Plus filter syntax to WebKit's JSON format, written in Swift. It is used at build
+      time for the bundled lists and inside the app for opt-in updates straight from the upstream list sites.
+      Lists are split to stay under WebKit's 150,000-rule limit.
+- [ ] Cookie banners: hidden with CSS, plus automatic "Reject all" scripts for common consent tools
+      (OneTrust, Cookiebot, Didomi, Quantcast, TrustArc, Usercentrics, …).
+- [ ] Per site: turn blocking off (remembered), a count of blocked items in the toolbar, and a list of what was
+      blocked on the page.
+- [ ] HTTPS-only mode: upgrade `http://` to HTTPS; if HTTPS fails, show a warning page with **Continue with HTTP**.
+      `localhost` and IP addresses are exempt.
+- [ ] Attribution and license notices for the lists (GPLv3 / CC BY-SA).
+
+### Phase 3: History and navigation (v1.5)
+- [ ] Local history in SQLite with full-text search (FTS5), using the system `libsqlite3` with no extra
+      dependency. Never recorded in private tabs. Stored per profile from the start.
+- [ ] Clear history, and a retention setting: 30 days, 90 days, forever, or no history.
+- [ ] Favorites list (in the menu and in address bar suggestions).
+- [ ] Address bar suggestions from open tabs, history and favorites.
+- [ ] ⌘K quick switcher with fuzzy search over tabs, history and favorites.
+
+### Phase 4: Media, reading and developer tools (v1.6)
+- [ ] What happens to playing media when the browser is hidden, chosen per site (default: keep playing).
+- [ ] Picture-in-picture button and keyboard shortcut for the video that is playing.
+- [ ] Reader mode using bundled Readability.js (Apache-2.0), with font and size options.
+- [ ] Screenshots of the visible area or the full page, to the clipboard or a file.
+- [ ] Custom CSS and JS per site.
+
+### Phase 5: Per-tab profiles (v1.7)
+- [ ] Profiles (e.g. Work, Personal) backed by `WKWebsiteDataStore(forIdentifier:)`. Each tab picks a profile.
+- [ ] "Private" becomes a profile any tab can use, using a non-persistent store that is erased when its last tab
+      closes. It replaces today's app-wide private switch, with migration.
+- [ ] Settings shows each profile's memory cost (a profile in use may add a WebKit networking process,
+      roughly 10–30 MB).
+
+### Phase 6: AI, opt-in (v1.8)
+- [ ] Engines: on-device Apple Foundation Models (macOS 26+ with Apple Intelligence; hidden on older systems),
+      or optionally the cloud with the user's own key (Gemini, Anthropic, or any OpenAI-compatible endpoint,
+      which also covers Ollama and LM Studio). Keys are stored in the Keychain.
+- [ ] Answers appear in a dismissible panel that slides up over the bottom of the page.
+- [ ] Features: summarize the page, ask questions about it, explain selected text, search history in plain
+      language, and suggest which tabs to close or keep running.
+- [ ] Guardrails: a master switch, off by default (when off, no AI interface at all); runs only when the user
+      clicks; never available in private tabs; for cloud models, shows the exact text before sending it.
+- [ ] Long pages are summarized in chunks, because the on-device model's context window is small.
+
+## Not planned
+
+| Feature | Reason |
+|---|---|
+| Vertical tabs, workspaces, split view | No room in a 440-point popover. |
+| Browser extensions | `WKWebView` cannot run them. |
+| Anti-fingerprinting (canvas/WebGL/font noise) | `WKWebView` doesn't expose the controls for it. |
+| Passkeys / WebAuthn | Third-party browsers need an Apple-approved entitlement. System-wide password manager autofill still works. |
+| Cross-device sync | Needs servers and a mobile app. |
+| DNS over HTTPS | A macOS system setting, not something the app controls. |
+| Actions on pages (agents) | Not chosen in the interview. |
+| Switching to an already-open tab instead of opening a duplicate | Not chosen in the interview. |
+| Safari/Chrome bookmark import, favorites tiles on new tabs | Not chosen in the interview. |
+| Automatic battery saver on Low Power Mode | A manual switch was chosen instead. |
+
+Already provided by WebKit or macOS: process sandboxing and site isolation, per-site partitioning of third-party
+cookies (Intelligent Tracking Prevention), WebAssembly, WebGPU, hardware AV1/HEVC decoding, throttling of
+background timers, and security patches delivered with macOS updates.
+
+## Risks and concerns
+
+- **In-app list conversion** is the riskiest part: Adblock Plus syntax is large. It needs heavy tests, shared with
+  the build-time conversion. Recompiling the lists costs a few seconds of CPU per update.
+- **Automatic "Reject all"** needs a script for each consent tool, and those scripts need upkeep as the tools change.
+- **On-device AI** needs macOS 26+ with Apple Intelligence; the app keeps supporting macOS 15. The small context
+  window means long pages are processed in chunks.
+- **Profiles** may each add a WebKit networking process; the cost is shown in Settings.
+- **No notarization yet:** first launch needs *right-click → Open*.
