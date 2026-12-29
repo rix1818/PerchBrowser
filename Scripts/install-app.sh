@@ -7,9 +7,13 @@ cd "$(dirname "$0")/.."
 
 Scripts/build-app.sh release
 
-# Quit a running copy so the new one replaces it cleanly.
-pkill -x PerchBrowser 2>/dev/null || true
-sleep 1
+# Quit a running copy so the new one replaces it cleanly. Ask politely first so it saves its tabs
+# (applicationWillTerminate); force-kill only if it is still running after a few seconds.
+if pgrep -x PerchBrowser >/dev/null; then
+    osascript -e 'tell application "PerchBrowser" to quit' 2>/dev/null || true
+    for _ in 1 2 3 4 5 6; do pgrep -x PerchBrowser >/dev/null || break; sleep 0.5; done
+    pkill -x PerchBrowser 2>/dev/null || true
+fi
 
 rm -rf /Applications/PerchBrowser.app
 cp -R build/PerchBrowser.app /Applications/
