@@ -197,7 +197,7 @@ final class TabManager {
         changed(.skip)
     }
 
-    /// Idle policy: the UI has been hidden for `Config.idleSuspendInterval`.
+    /// Idle policy: the UI has been hidden for the timeout in `Settings.effectiveIdleInterval`.
     /// A keep-alive tab is parked, not unloaded, so there is nothing for the user to reload.
     func suspendForIdle() {
         guard let live = foreground else { return }

@@ -166,6 +166,61 @@ final class PerchBrowserTests: XCTestCase {
         withExtendedLifetime(waiter) {}
     }
 
+    // MARK: - Phase 1: idle timeout, battery saver, zoom, tab limit
+
+    func testIdleIntervalPresetsAndBatterySaver() {
+        let originalMinutes = Settings.shared.idleSuspendMinutes
+        let originalSaver = Settings.shared.batterySaver
+        defer {
+            Settings.shared.idleSuspendMinutes = originalMinutes
+            Settings.shared.batterySaver = originalSaver
+        }
+
+        Settings.shared.batterySaver = false
+        Settings.shared.idleSuspendMinutes = 0
+        XCTAssertNil(Settings.shared.effectiveIdleInterval, "0 means never suspend")
+
+        Settings.shared.idleSuspendMinutes = 5
+        XCTAssertEqual(Settings.shared.effectiveIdleInterval, 300)
+
+        // Battery saver caps the timeout at its own value and turns "never" into that value.
+        Settings.shared.batterySaver = true
+        XCTAssertEqual(Settings.shared.effectiveIdleInterval, TimeInterval(Config.batterySaverIdleMinutes * 60))
+        Settings.shared.idleSuspendMinutes = 0
+        XCTAssertEqual(Settings.shared.effectiveIdleInterval, TimeInterval(Config.batterySaverIdleMinutes * 60))
+    }
+
+    func testUnknownIdleMinutesFallsBackToDefault() {
+        let original = Settings.shared.idleSuspendMinutes
+        defer { Settings.shared.idleSuspendMinutes = original }
+
+        UserDefaults.standard.set(7, forKey: Settings.Key.idleSuspendMinutes) // not a preset
+        XCTAssertEqual(Settings.shared.idleSuspendMinutes, Config.defaultIdleSuspendMinutes)
+    }
+
+    func testPageZoomIsRememberedPerHostAndResetsAtOneHundredPercent() {
+        let host = "zoom-test.invalid"
+        defer { Settings.shared.setPageZoom(nil, forHost: host) }
+
+        XCTAssertNil(Settings.shared.pageZoom(forHost: host))
+        Settings.shared.setPageZoom(1.5, forHost: host)
+        XCTAssertEqual(Settings.shared.pageZoom(forHost: host), 1.5)
+        Settings.shared.setPageZoom(1.0, forHost: host)
+        XCTAssertNil(Settings.shared.pageZoom(forHost: host), "100 % is the default and is not stored")
+    }
+
+    func testTabLimitIsSixteen() {
+        let originalPrivate = Settings.shared.privateMode
+        defer { Settings.shared.privateMode = originalPrivate }
+
+        Settings.shared.privateMode = true // private: nothing touches the user's saved tabs
+        let manager = TabManager()
+        while manager.canAddTab { XCTAssertTrue(manager.newTab()) }
+        XCTAssertEqual(manager.tabs.count, Config.maxTabs)
+        XCTAssertEqual(Config.maxTabs, 16)
+        XCTAssertFalse(manager.newTab())
+    }
+
     // MARK: - TabManager memory pressure
 
     func testMemoryPressureReleasesBackgroundTabsButKeepsFlag() {

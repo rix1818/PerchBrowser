@@ -1,10 +1,12 @@
 import AppKit
+import UniformTypeIdentifiers
 import WebKit
 
 /// What the content controller needs from whoever is hosting it (popover or floating window).
 protocol BrowserHost: AnyObject {
     var isFloating: Bool { get }
     var isHotKeyRegistered: Bool { get }
+    func showSettings()
     func tearOff()
     func dock()
     func settingsDidChange()
@@ -126,6 +128,7 @@ final class BrowserContentViewController: NSViewController {
     private let overlay = StatusOverlayView()
     private let chrome = NSVisualEffectView()
     private let tabStrip = TabStripView()
+    private let findBar = FindBarView()
     private let titleDragHandle = WindowDragHandle()
 
     private var backButton = NSButton()
@@ -149,6 +152,10 @@ final class BrowserContentViewController: NSViewController {
         // window's resize priority (500) and lock the floating window. The popover gets `contentSize` instead.
         tabManager.delegate = self
         tabManager.navigationHandler.delegate = self
+        tabManager.navigationHandler.onPageFinished = { [weak self] webView in
+            guard let self, self.isViewLoaded else { return }
+            self.applyStoredZoom(webView)
+        }
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -230,6 +237,10 @@ final class BrowserContentViewController: NSViewController {
         tabStrip.onToggleKeepAlive = { [weak self] in self?.toggleKeepAlive(at: $0) }
         tabStrip.onNew = { [weak self] in self?.newTab() }
 
+        findBar.isHidden = true
+        findBar.onSearch = { [weak self] query, backwards in self?.find(query, backwards: backwards) }
+        findBar.onClose = { [weak self] in self?.closeFind() }
+
         let navRow = NSStackView(views: [backButton, forwardButton, reloadButton,
                                          addressBar.field,
                                          pinButton, modeButton, privateButton, menuButton])
@@ -238,7 +249,7 @@ final class BrowserContentViewController: NSViewController {
         navRow.setCustomSpacing(6, after: reloadButton)
         navRow.setCustomSpacing(6, after: addressBar.field)
 
-        let column = NSStackView(views: [navRow, tabStrip])
+        let column = NSStackView(views: [navRow, findBar, tabStrip])
         column.orientation = .vertical
         column.spacing = 4
         column.alignment = .leading
@@ -246,6 +257,7 @@ final class BrowserContentViewController: NSViewController {
         column.translatesAutoresizingMaskIntoConstraints = false
         navRow.translatesAutoresizingMaskIntoConstraints = false
         tabStrip.translatesAutoresizingMaskIntoConstraints = false
+        findBar.translatesAutoresizingMaskIntoConstraints = false
 
         chrome.material = .headerView
         chrome.blendingMode = .withinWindow
@@ -274,6 +286,7 @@ final class BrowserContentViewController: NSViewController {
             column.topAnchor.constraint(equalTo: chrome.topAnchor),
             column.bottomAnchor.constraint(equalTo: chrome.bottomAnchor),
             navRow.trailingAnchor.constraint(equalTo: column.trailingAnchor, constant: -8),
+            findBar.trailingAnchor.constraint(equalTo: column.trailingAnchor, constant: -8),
             tabStrip.trailingAnchor.constraint(equalTo: column.trailingAnchor, constant: -8),
         ])
 
@@ -330,7 +343,7 @@ final class BrowserContentViewController: NSViewController {
                 cancelPending()
             }
         } else {
-            if p.y >= height - chrome.frame.height || addressBar.isFocused || isMenuOpen {
+            if p.y >= height - chrome.frame.height || addressBar.isFocused || isMenuOpen || isFindOpen {
                 cancelPending()
             } else if pendingChromeWork == nil {
                 scheduleHideIfNeeded()
@@ -356,12 +369,15 @@ final class BrowserContentViewController: NSViewController {
     private func scheduleHideIfNeeded() {
         guard isViewLoaded else { return }
         if !chromeVisible { cancelPending(); return }
-        if addressBar.isFocused || isMenuOpen { return }
+        if addressBar.isFocused || isMenuOpen || isFindOpen { return }
         schedule(after: Config.chromeHideDelay) { [weak self] in
-            guard let self, !self.addressBar.isFocused, !self.isMenuOpen, !self.pointerIsOverChrome() else { return }
+            guard let self, !self.addressBar.isFocused, !self.isMenuOpen, !self.isFindOpen,
+                  !self.pointerIsOverChrome() else { return }
             self.setChromeVisible(false, animated: true)
         }
     }
+
+    private var isFindOpen: Bool { !findBar.isHidden }
 
     private func pointerIsOverChrome() -> Bool {
         guard let window = view.window else { return false }
@@ -476,6 +492,112 @@ final class BrowserContentViewController: NSViewController {
     @objc func goBack() { tabManager.liveWebView?.goBack() }
     @objc func goForward() { tabManager.liveWebView?.goForward() }
 
+    // MARK: Find in page (⌘F, ⌘G, ⇧⌘G, Esc)
+
+    @objc func showFind() {
+        _ = view
+        setChromeVisible(true, animated: false)
+        findBar.open()
+    }
+
+    /// ⌘G: opens the bar if it is closed, then moves to the next match of its current text.
+    @objc func findNextMatch() {
+        if !isFindOpen { showFind() }
+        find(findBar.query, backwards: false)
+    }
+
+    @objc func findPreviousMatch() {
+        if !isFindOpen { showFind() }
+        find(findBar.query, backwards: true)
+    }
+
+    func find(_ query: String, backwards: Bool) {
+        guard let webView = tabManager.liveWebView, !query.isEmpty else {
+            findBar.showResult(found: true, query: "")
+            return
+        }
+        let config = WKFindConfiguration()
+        config.backwards = backwards
+        config.caseSensitive = false
+        config.wraps = true
+        webView.find(query, configuration: config) { [weak self] result in
+            self?.findBar.showResult(found: result.matchFound, query: query)
+        }
+    }
+
+    func closeFind() {
+        findBar.close()
+        focusWebView()
+        scheduleHideIfNeeded()
+    }
+
+    // MARK: Page zoom (⌘+, ⌘−, ⌘0), remembered per site
+
+    @objc func zoomIn() { changeZoom { $0 * Config.zoomStep } }
+    @objc func zoomOut() { changeZoom { $0 / Config.zoomStep } }
+    @objc func actualSize() { changeZoom { _ in 1 } }
+
+    private func changeZoom(_ transform: (Double) -> Double) {
+        guard let webView = tabManager.liveWebView else { return }
+        let zoom = min(Config.zoomRange.upperBound, max(Config.zoomRange.lowerBound, transform(Double(webView.pageZoom))))
+        webView.pageZoom = CGFloat(zoom)
+        // Private mode keeps zoom only for the current page load: nothing is written to disk.
+        if !Settings.shared.privateMode, let host = webView.url?.host {
+            Settings.shared.setPageZoom(zoom, forHost: host)
+        }
+    }
+
+    /// Each page gets the zoom remembered for its host (or 100 %), so zoom never leaks from one site to another.
+    private func applyStoredZoom(_ webView: WKWebView) {
+        let stored = webView.url?.host.flatMap { Settings.shared.privateMode ? nil : Settings.shared.pageZoom(forHost: $0) }
+        webView.pageZoom = CGFloat(stored ?? 1)
+    }
+
+    // MARK: Save as PDF / Print (⌘⇧S, ⌘P)
+
+    @objc func savePDF() {
+        guard let webView = tabManager.liveWebView else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [.pdf]
+        let title = webView.title ?? ""
+        let safeTitle = (title.isEmpty ? "Page" : title)
+            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        panel.nameFieldStringValue = safeTitle + ".pdf"
+
+        host?.modalWillBegin()
+        let response = panel.runModal()
+        host?.modalDidEnd()
+        guard response == .OK, let destination = panel.url else { return }
+
+        webView.createPDF { [weak self] result in
+            switch result {
+            case .success(let data):
+                do { try data.write(to: destination) } catch { self?.showError("Could not save the PDF", error) }
+            case .failure(let error):
+                self?.showError("Could not create the PDF", error)
+            }
+        }
+    }
+
+    @objc func printPage() {
+        guard let webView = tabManager.liveWebView else { return }
+        host?.modalWillBegin()
+        let operation = webView.printOperation(with: NSPrintInfo.shared)
+        operation.showsPrintPanel = true
+        operation.showsProgressPanel = true
+        operation.run()
+        host?.modalDidEnd()
+    }
+
+    private func showError(_ title: String, _ error: Error) {
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = error.localizedDescription
+        host?.modalWillBegin()
+        alert.runModal()
+        host?.modalDidEnd()
+    }
+
     @objc func reloadOrStop() {
         guard let webView = tabManager.liveWebView else { return }
         if webView.isLoading { webView.stopLoading() }
@@ -576,6 +698,10 @@ final class BrowserContentViewController: NSViewController {
         }
         menu.addItem(.separator())
 
+        let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: "")
+        settings.target = self
+        menu.addItem(settings)
+
         let about = NSMenuItem(title: "About PerchBrowser…", action: #selector(showAbout), keyEquivalent: "")
         about.target = self
         menu.addItem(about)
@@ -607,7 +733,7 @@ final class BrowserContentViewController: NSViewController {
         submenu.addItem(note("In use: \(inUse) of \(limit)"))
         submenu.addItem(.separator())
 
-        for n in 1...Config.maxTabs {
+        for n in 1...Config.maxKeptAliveLimit {
             let item = NSMenuItem(title: n == 1 ? "1 tab" : "\(n) tabs",
                                   action: #selector(menuKeepAliveLimit(_:)), keyEquivalent: "")
             item.target = self
@@ -707,6 +833,8 @@ final class BrowserContentViewController: NSViewController {
         refreshChromeContents()
     }
 
+    @objc private func openSettings() { host?.showSettings() }
+
     @objc private func showAbout() {
         let alert = NSAlert()
         alert.messageText = "PerchBrowser"
@@ -733,7 +861,9 @@ extension BrowserContentViewController: TabManagerDelegate {
         _ = view
         overlay.hide()
         lastFailedURL = nil
+        if isFindOpen { findBar.close() }
         webContainer.addSubview(webView)
+        applyStoredZoom(webView)
         NSLayoutConstraint.activate([
             webView.leadingAnchor.constraint(equalTo: webContainer.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: webContainer.trailingAnchor),

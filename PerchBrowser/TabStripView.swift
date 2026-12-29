@@ -13,9 +13,16 @@ final class TabStripView: NSView {
     var onNew: (() -> Void)?
     var onToggleKeepAlive: ((Int) -> Void)?
 
+    /// Narrowest a tab may get before the strip scrolls instead of squeezing it further.
+    private static let minTabWidth: CGFloat = 72
+
+    private let scroll = NSScrollView()
     private let tabsStack = NSStackView()
+    private var minStackWidth: NSLayoutConstraint!
     private let newButton = NSButton()
     private var itemViews: [TabItemView] = []
+    private var lastSelectedIndex: Int?
+    private var lastItemCount = 0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -23,7 +30,27 @@ final class TabStripView: NSView {
         tabsStack.orientation = .horizontal
         tabsStack.distribution = .fillEqually
         tabsStack.spacing = 2
-        tabsStack.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        tabsStack.translatesAutoresizingMaskIntoConstraints = false
+        minStackWidth = tabsStack.widthAnchor.constraint(greaterThanOrEqualToConstant: 0)
+
+        // Tabs share the visible width, but never shrink below `minTabWidth`: past that the stack grows
+        // (see `update`) and the scroll view scrolls. Trackpad and scroll wheel scroll it sideways.
+        scroll.drawsBackground = false
+        scroll.borderType = .noBorder
+        scroll.hasVerticalScroller = false
+        scroll.hasHorizontalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.documentView = tabsStack
+        scroll.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let clip = scroll.contentView
+        let fill = tabsStack.widthAnchor.constraint(equalTo: clip.widthAnchor)
+        fill.priority = .defaultLow
+        NSLayoutConstraint.activate([
+            tabsStack.leadingAnchor.constraint(equalTo: clip.leadingAnchor),
+            tabsStack.topAnchor.constraint(equalTo: clip.topAnchor),
+            tabsStack.bottomAnchor.constraint(equalTo: clip.bottomAnchor),
+            fill, minStackWidth,
+        ])
 
         newButton.isBordered = false
         newButton.image = NSImage(systemSymbolName: "plus", accessibilityDescription: "New Tab")
@@ -34,7 +61,7 @@ final class TabStripView: NSView {
         newButton.setContentHuggingPriority(.required, for: .horizontal)
         newButton.widthAnchor.constraint(equalToConstant: 22).isActive = true
 
-        let outer = NSStackView(views: [tabsStack, newButton])
+        let outer = NSStackView(views: [scroll, newButton])
         outer.orientation = .horizontal
         outer.spacing = 4
         outer.translatesAutoresizingMaskIntoConstraints = false
@@ -65,6 +92,18 @@ final class TabStripView: NSView {
         }
         for (view, item) in zip(itemViews, items) {
             view.configure(title: item.title, selected: item.isSelected, keepAlive: item.keepAlive)
+        }
+        minStackWidth.constant = CGFloat(items.count) * Self.minTabWidth
+
+        // Keep the selected tab in view when selection or tab count changes (e.g. ⌘⇧]), without yanking the
+        // strip back while the user is manually scrolling and an active page updates its title.
+        let selectedIndex = items.firstIndex(where: { $0.isSelected })
+        let selectionChanged = selectedIndex != lastSelectedIndex || items.count != lastItemCount
+        lastSelectedIndex = selectedIndex
+        lastItemCount = items.count
+        if selectionChanged, let index = selectedIndex, itemViews.indices.contains(index) {
+            let view = itemViews[index]
+            DispatchQueue.main.async { view.scrollToVisible(view.bounds) }
         }
     }
 

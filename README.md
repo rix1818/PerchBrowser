@@ -11,7 +11,7 @@ Especificación completa: `menubar-browser-spec.md`.
 2. Target `PerchBrowser`, destino *My Mac*. En *Signing & Capabilities* elige tu Team, o deja “Sign to Run Locally”.
 3. `⌘R`. Aparece solo el icono 🌐 en la barra de menús (sin Dock, sin ventana).
 
-**Solo con Command Line Tools (sin Xcode)**
+**Desde la línea de comandos (requiere Xcode instalado para los macros de SwiftUI)**
 
 ```bash
 Scripts/build-app.sh release     # genera build/PerchBrowser.app (firma ad-hoc)
@@ -91,7 +91,9 @@ PerchBrowser/
   BrowserModeCoordinator.swift     popover <-> ventana flotante, idle-suspend
   BrowserContentViewController.swift  tabs + chrome + contenedor del web view (único, se mueve entre hosts)
   TabModel.swift / TabManager.swift   modelo y suspensión/restauración; aquí se impone “1 WKWebView vivo”
-  TabStripView.swift               tira de pestañas
+  TabStripView.swift               tira de pestañas (desplazable, hasta 16)
+  FindBarView.swift                barra de búsqueda en la página (⌘F, ⌘G, ⇧⌘G)
+  SettingsWindow.swift             ventana de ajustes en SwiftUI (⌘,), se crea al abrirla
   WebViewFactory.swift             configuración mínima, data store persistente/privado
   WebNavigationHandler.swift       navegación 100 % dentro de la app, errores, descargas + notificaciones, popups de login
   AddressBarController.swift       URL vs búsqueda

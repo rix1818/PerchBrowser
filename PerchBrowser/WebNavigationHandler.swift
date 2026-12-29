@@ -26,6 +26,9 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
     /// than reload it: under memory pressure an immediate reload just gets killed again.
     var onBackgroundProcessTerminated: (WKWebView) -> Void = { _ in }
 
+    /// The on-screen page finished loading (used to restore the zoom remembered for its site).
+    var onPageFinished: ((WKWebView) -> Void)?
+
     private var downloadDestinations: [ObjectIdentifier: URL] = [:]
     private var activeDownloads: [ObjectIdentifier: WKDownload] = [:]
     private var popups: [PopupWindow] = []
@@ -126,6 +129,11 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         guard isForeground(webView) else { return }
         delegate?.navigationHandlerDidStartNavigation()
+    }
+
+    func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        guard isForeground(webView) else { return }
+        onPageFinished?(webView)
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {

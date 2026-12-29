@@ -8,6 +8,11 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 CONFIG="${1:-release}"
+
+# SwiftUI macros (the Settings window) only resolve with Xcode's toolchain, not the Command Line Tools.
+if [ -z "${DEVELOPER_DIR:-}" ] && [ -d /Applications/Xcode.app/Contents/Developer ]; then
+    export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+fi
 SCRATCH="${PERCH_SCRATCH:-$HOME/Library/Caches/PerchBrowser-build}"
 mkdir -p "$SCRATCH"
 
