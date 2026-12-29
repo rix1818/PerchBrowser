@@ -130,7 +130,6 @@ final class BrowserContentViewController: NSViewController {
     private let tabStrip = TabStripView()
     private let findBar = FindBarView()
     private let titleDragHandle = WindowDragHandle()
-    private var findQuery = ""
 
     private var backButton = NSButton()
     private var forwardButton = NSButton()
@@ -513,7 +512,6 @@ final class BrowserContentViewController: NSViewController {
     }
 
     func find(_ query: String, backwards: Bool) {
-        findQuery = query
         guard let webView = tabManager.liveWebView, !query.isEmpty else {
             findBar.showResult(found: true, query: "")
             return
@@ -863,6 +861,7 @@ extension BrowserContentViewController: TabManagerDelegate {
         _ = view
         overlay.hide()
         lastFailedURL = nil
+        if isFindOpen { findBar.close() }
         webContainer.addSubview(webView)
         applyStoredZoom(webView)
         NSLayoutConstraint.activate([

@@ -21,6 +21,8 @@ final class TabStripView: NSView {
     private var minStackWidth: NSLayoutConstraint!
     private let newButton = NSButton()
     private var itemViews: [TabItemView] = []
+    private var lastSelectedIndex: Int?
+    private var lastItemCount = 0
 
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
@@ -93,8 +95,13 @@ final class TabStripView: NSView {
         }
         minStackWidth.constant = CGFloat(items.count) * Self.minTabWidth
 
-        // Keep the selected tab in view, e.g. after ⌘⇧] moves past the visible part of the strip.
-        if let index = items.firstIndex(where: { $0.isSelected }), itemViews.indices.contains(index) {
+        // Keep the selected tab in view when selection or tab count changes (e.g. ⌘⇧]), without yanking the
+        // strip back while the user is manually scrolling and an active page updates its title.
+        let selectedIndex = items.firstIndex(where: { $0.isSelected })
+        let selectionChanged = selectedIndex != lastSelectedIndex || items.count != lastItemCount
+        lastSelectedIndex = selectedIndex
+        lastItemCount = items.count
+        if selectionChanged, let index = selectedIndex, itemViews.indices.contains(index) {
             let view = itemViews[index]
             DispatchQueue.main.async { view.scrollToVisible(view.bounds) }
         }

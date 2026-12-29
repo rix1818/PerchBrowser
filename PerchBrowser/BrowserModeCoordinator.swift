@@ -191,7 +191,9 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
 
     private func contentDidHide() {
         cancelIdleTimer()
-        guard tabManager.liveWebView != nil else { return }
+        let hasWork = tabManager.liveWebView != nil
+            || (Settings.shared.batterySaver && tabManager.liveWebViewCount > 0)
+        guard hasWork else { return }
         // Battery saver pauses media as soon as the browser is hidden, and nothing else waits for the timer.
         if Settings.shared.batterySaver { tabManager.liveWebView?.pauseAllMediaPlayback {} }
         guard let interval = Settings.shared.effectiveIdleInterval else { return } // "never"
