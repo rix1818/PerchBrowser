@@ -33,6 +33,23 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
     private var activeDownloads: [ObjectIdentifier: WKDownload] = [:]
     private var popups: [PopupWindow] = []
 
+    /// HTTPS-only mode: hosts the user chose to open over plain HTTP. Kept in memory, so it lasts until quit.
+    private var httpExemptHosts: Set<String> = []
+    /// HTTPS upgrades in flight: upgraded https URL (absolute string) → the original http URL.
+    private var pendingUpgrades: [String: URL] = [:]
+    /// Hosts currently being upgraded. A plain-HTTP request for one of them means the server bounced us back to http.
+    private var upgradingHosts: Set<String> = []
+    /// The http URL the warning page is rendered for. Its base URL is http, so the policy callback must not
+    /// try to upgrade it (that would loop). Cleared as soon as the warning page finishes loading.
+    private var warningBaseURL: URL?
+
+    /// The http URL each web view's warning page is about. Only a user click on that page may act on it (see
+    /// `decidePolicyFor`): a page's own script or redirect must not be able to exempt a host from HTTPS-only.
+    private var warningTargets: [ObjectIdentifier: URL] = [:]
+
+    /// Scheme used by the links on the HTTPS warning page. Never reaches the network.
+    private static let warningScheme = "perch-action"
+
     /// Finished downloads, newest first (capped), listed in the ••• menu.
     private(set) var recentDownloads: [URL] = []
     private let maxRecentDownloads = 5
@@ -76,6 +93,19 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
         }
         let scheme = url.scheme?.lowercased() ?? ""
 
+        // Buttons on the HTTPS warning page. Accepted only for a click (not a script or redirect) on the main frame,
+        // and only while a warning is actually showing for this web view. Each warning is used once.
+        if scheme == Self.warningScheme {
+            decisionHandler(.cancel, preferences)
+            let target = warningTargets.removeValue(forKey: ObjectIdentifier(webView))
+            let fromWarningPage = navigationAction.targetFrame?.isMainFrame == true
+                && navigationAction.navigationType == .linkActivated
+            if fromWarningPage, let target {
+                DispatchQueue.main.async { self.handleWarningAction(url, target: target, in: webView) }
+            }
+            return
+        }
+
         // True external schemes are the only thing allowed to leave the app.
         if Config.externalSchemes.contains(scheme) {
             NSWorkspace.shared.open(url)
@@ -84,12 +114,30 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
         }
 
         if scheme == "http" || scheme == "https" {
+            let targetsMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
+
+            // HTTPS-only: a page load over http is upgraded first. Subresources and iframes are left alone.
+            // Navigating away from a warning page ends it: its buttons stop working.
+            if url != warningBaseURL { warningTargets[ObjectIdentifier(webView)] = nil }
+
+            if scheme == "http", targetsMainFrame, Settings.shared.httpsOnly, url != warningBaseURL,
+               let host = url.host?.lowercased(), !httpExemptHosts.contains(host), !Self.isLocalHost(host) {
+                decisionHandler(.cancel, preferences)
+                if upgradingHosts.contains(host) {
+                    // The https attempt redirected back to http. Stop here instead of looping.
+                    forgetUpgrades(forHost: host)
+                    DispatchQueue.main.async { self.showHTTPSWarning(for: url, in: webView) }
+                } else {
+                    upgrade(navigationAction.request, from: url, in: webView)
+                }
+                return
+            }
+
             if navigationAction.shouldPerformDownload {
                 decisionHandler(.download, preferences)
                 return
             }
 
-            let targetsMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
             let isUserLink = navigationAction.navigationType == .linkActivated
             let hasNoTarget = navigationAction.targetFrame == nil   // target="_blank" / window.open
 
@@ -132,6 +180,11 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        warningBaseURL = nil
+        if let url = webView.url {
+            pendingUpgrades[url.absoluteString] = nil
+            upgradingHosts.remove(url.host?.lowercased() ?? "")
+        }
         guard isForeground(webView) else { return }
         onPageFinished?(webView)
     }
@@ -156,13 +209,121 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
     }
 
     private func report(_ error: Error, from webView: WKWebView) {
-        guard isForeground(webView) else { return }
         let ns = error as NSError
         // Benign: user-cancelled loads and our own cancel-and-reload redirects.
         if ns.domain == NSURLErrorDomain && ns.code == NSURLErrorCancelled { return }
         if ns.domain == "WebKitErrorDomain" && [101, 102, 204].contains(ns.code) { return }
-        let url = ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL
-        delegate?.navigationHandler(didFailWith: ns.localizedDescription, failingURL: url)
+        let failingURL = ns.userInfo[NSURLErrorFailingURLErrorKey] as? URL
+
+        // A failed HTTPS upgrade: offer the warning page instead of a bare error.
+        if let failingURL, let original = pendingUpgrades.removeValue(forKey: failingURL.absoluteString) {
+            upgradingHosts.remove(original.host?.lowercased() ?? "")
+            if isForeground(webView), !Self.isHostNotFound(ns) {
+                showHTTPSWarning(for: original, in: webView)
+                return
+            }
+        }
+
+        guard isForeground(webView) else { return }
+        delegate?.navigationHandler(didFailWith: ns.localizedDescription, failingURL: failingURL)
+    }
+
+    // MARK: HTTPS-only mode
+
+    /// Loads the same request with https:// instead of http://. If https fails, the warning page takes over.
+    private func upgrade(_ request: URLRequest, from original: URL, in webView: WKWebView) {
+        guard var components = URLComponents(url: original, resolvingAgainstBaseURL: false) else { return }
+        components.scheme = "https"
+        guard let secure = components.url else { return }
+
+        var upgraded = request
+        upgraded.url = secure
+        if let host = original.host?.lowercased() { upgradingHosts.insert(host) }
+        pendingUpgrades[secure.absoluteString] = original
+        // Asynchronously, so the policy decision has already been returned to WebKit.
+        DispatchQueue.main.async { webView.load(upgraded) }
+    }
+
+
+    private func showHTTPSWarning(for original: URL, in webView: WKWebView) {
+        warningBaseURL = original
+        warningTargets[ObjectIdentifier(webView)] = original
+        webView.loadHTMLString(Self.warningHTML(for: original), baseURL: original)
+    }
+
+    /// Drops the pending upgrade records for `host`, so a finished or abandoned upgrade leaves nothing behind.
+    private func forgetUpgrades(forHost host: String) {
+        upgradingHosts.remove(host)
+        pendingUpgrades = pendingUpgrades.filter { $0.value.host?.lowercased() != host }
+    }
+
+    /// `target` is the URL the warning was shown for, never a value taken from the link itself.
+    private func handleWarningAction(_ url: URL, target: URL, in webView: WKWebView) {
+        switch url.host {
+        case "continue":
+            guard target.scheme == "http", let host = target.host?.lowercased() else { return }
+            httpExemptHosts.insert(host)
+            forgetUpgrades(forHost: host)
+            webView.load(URLRequest(url: target))
+        case "back":
+            if webView.canGoBack { webView.goBack() } else { webView.load(URLRequest(url: Config.homeURL)) }
+        default:
+            break
+        }
+    }
+
+    /// Hosts that never get an upgrade: no HTTPS to offer for them (localhost, LAN names, IP addresses).
+    static func isLocalHost(_ host: String) -> Bool {
+        let host = host.lowercased()
+        if host.contains(":") { return true }                       // IPv6 literal, including IPv4-mapped forms
+        if !host.contains(".") || host == "localhost" || host.hasSuffix(".local") { return true }
+        return host.allSatisfy { $0.isNumber || $0 == "." }         // IPv4 literal
+    }
+
+    /// DNS failures are shown as a normal error: a warning about HTTPS would not help a host that does not exist.
+    private static func isHostNotFound(_ ns: NSError) -> Bool {
+        ns.domain == NSURLErrorDomain && [NSURLErrorCannotFindHost, NSURLErrorDNSLookupFailed].contains(ns.code)
+    }
+
+    private static func warningHTML(for original: URL) -> String {
+        let host = escapeHTML(original.host ?? original.absoluteString)
+        return """
+        <!doctype html><html><head><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <style>
+          body { font: 14px -apple-system, system-ui, sans-serif; margin: 0; min-height: 100vh; display: flex;
+                 align-items: center; justify-content: center; background: #fff; color: #1d1d1f; }
+          main { max-width: 340px; padding: 24px; text-align: center; }
+          h1 { font-size: 18px; margin: 0 0 10px; }
+          p { color: #6e6e73; line-height: 1.45; }
+          .actions { display: flex; flex-direction: column; gap: 8px; margin-top: 18px; }
+          a { display: block; padding: 8px 12px; border-radius: 8px; text-decoration: none;
+              border: 1px solid #0a84ff; color: #0a84ff; }
+          a.primary { background: #0a84ff; color: #fff; }
+          small { display: block; margin-top: 16px; color: #86868b; }
+          @media (prefers-color-scheme: dark) {
+            body { background: #1e1e1e; color: #f5f5f7; }
+            p, small { color: #a1a1a6; }
+          }
+        </style></head>
+        <body><main>
+          <h1>Couldn't connect securely</h1>
+          <p><strong>\(host)</strong> couldn't be loaded over HTTPS. HTTPS-only mode is on, so the unencrypted page was not opened.</p>
+          <div class="actions">
+            <a class="primary" href="\(warningScheme)://back">Go back</a>
+            <a href="\(warningScheme)://continue">Continue with HTTP</a>
+          </div>
+          <small>Continuing sends this site's data unencrypted. The choice lasts until you quit PerchBrowser.</small>
+        </main></body></html>
+        """
+    }
+
+    private static func escapeHTML(_ text: String) -> String {
+        text.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;")
+            .replacingOccurrences(of: ">", with: "&gt;")
+            .replacingOccurrences(of: "\"", with: "&quot;")
+            .replacingOccurrences(of: "'", with: "&#39;")
     }
 
     // MARK: WKUIDelegate

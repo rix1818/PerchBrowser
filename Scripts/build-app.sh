@@ -24,6 +24,10 @@ rm -rf "$APP"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/PerchBrowser"
 
+# --- Filter lists (content blocking) ----------------------------------------------------------------
+# Bundled EasyList text files; the app converts them to WebKit rules at launch (see Blocklists.swift).
+cp PerchBrowser/Blocklists/*.txt "$APP/Contents/Resources/"
+
 # --- Icon -------------------------------------------------------------------------------------------
 # 1) Flat fallback: always present, needs no Xcode.
 cp PerchBrowser/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"

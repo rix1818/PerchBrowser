@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var hotKey: GlobalHotKey?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        Blocklists.prepare()                   // converts + compiles the bundled filter lists in the background
         coordinator = BrowserModeCoordinator() // restores tab metadata only
         coordinator.startKeptAliveTabs()       // the only web views created at launch: tabs marked "keep running"
         installMainMenu()

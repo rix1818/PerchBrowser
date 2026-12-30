@@ -178,6 +178,9 @@ enum WebViewFactory {
                                             forMainFrameOnly: false)
         config.userContentController.addUserScript(fullscreenScript)
 
+        // Content blocking: whichever categories are enabled and already compiled (see `Blocklists`).
+        Blocklists.install(into: config.userContentController)
+
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = Config.desktopUserAgent
         webView.allowsBackForwardNavigationGestures = true

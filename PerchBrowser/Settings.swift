@@ -143,6 +143,10 @@ final class Settings {
         static let floatingFrame = "perch.floatingFrame"
         static let savedTabs = "perch.savedTabs"
         static let savedSelectedIndex = "perch.savedSelectedIndex"
+        static let blockAds = "perch.blockAds"
+        static let blockTrackers = "perch.blockTrackers"
+        static let hideCookieBanners = "perch.hideCookieBanners"
+        static let httpsOnly = "perch.httpsOnly"
     }
 
     private init() {
@@ -157,7 +161,22 @@ final class Settings {
             Key.searchEngine: SearchEngine.google.rawValue,
             Key.idleSuspendMinutes: Config.defaultIdleSuspendMinutes,
             Key.batterySaver: false,
+            Key.blockAds: true,
+            Key.blockTrackers: true,
+            Key.hideCookieBanners: true,
+            Key.httpsOnly: true,
         ])
+    }
+
+    /// Whether a content-blocking category (ads, trackers, cookie banners) is switched on.
+    func isBlocklistEnabled(_ category: Blocklists.Category) -> Bool {
+        defaults.bool(forKey: category.settingsKey)
+    }
+
+    /// Upgrades http:// page loads to https:// and warns (instead of failing silently) when https is unavailable.
+    var httpsOnly: Bool {
+        get { defaults.bool(forKey: Key.httpsOnly) }
+        set { defaults.set(newValue, forKey: Key.httpsOnly) }
     }
 
     /// Minutes the browser may stay hidden before its tab is suspended; 0 = never.

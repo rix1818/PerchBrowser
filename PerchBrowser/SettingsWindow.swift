@@ -35,6 +35,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
 struct SettingsView: View {
     @AppStorage(Settings.Key.idleSuspendMinutes) private var idleMinutes = Config.defaultIdleSuspendMinutes
     @AppStorage(Settings.Key.batterySaver) private var batterySaver = false
+    @AppStorage(Settings.Key.blockAds) private var blockAds = true
+    @AppStorage(Settings.Key.blockTrackers) private var blockTrackers = true
+    @AppStorage(Settings.Key.hideCookieBanners) private var hideCookieBanners = true
+    @AppStorage(Settings.Key.httpsOnly) private var httpsOnly = true
 
     @State private var lastSample: UInt64?
     @State private var lastDelta: String?
@@ -53,6 +57,17 @@ struct SettingsView: View {
                 Toggle("Battery saver", isOn: $batterySaver)
                 Text("Suspends hidden tabs after \(Config.batterySaverIdleMinutes) minutes, releases background "
                      + "tabs (they keep their mark), and pauses media when the browser is hidden.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Privacy") {
+                Toggle("Block ads", isOn: $blockAds)
+                Toggle("Block trackers", isOn: $blockTrackers)
+                Toggle("Hide cookie banners", isOn: $hideCookieBanners)
+                Toggle("HTTPS-only", isOn: $httpsOnly)
+                Text("Filter lists: EasyList, EasyPrivacy and EasyList Cookie, bundled and converted on this Mac. "
+                     + "Nothing is downloaded. Changes apply to pages loaded from now on. HTTPS-only upgrades "
+                     + "http:// pages and shows a warning instead of loading them unencrypted.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -76,7 +91,10 @@ struct SettingsView: View {
             }
         }
         .formStyle(.grouped)
-        .frame(width: 480, height: 540)
+        .onChange(of: blockAds) { _, _ in Blocklists.settingsDidChange() }
+        .onChange(of: blockTrackers) { _, _ in Blocklists.settingsDidChange() }
+        .onChange(of: hideCookieBanners) { _, _ in Blocklists.settingsDidChange() }
+        .frame(width: 480, height: 680)
     }
 
     private func costRow(_ title: String, _ cost: String) -> some View {

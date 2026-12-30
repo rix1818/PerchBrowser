@@ -32,18 +32,20 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
 - [x] Safari Web Inspector for pages (`isInspectable`).
 
 ### Phase 2: Privacy (v1.4)
-- [ ] Content blocking with `WKContentRuleList`, using EasyList (ads), EasyPrivacy (trackers) and EasyList Cookie
-      (cookie banners). Each category can be switched on or off.
-- [ ] A converter from Adblock Plus filter syntax to WebKit's JSON format, written in Swift. It is used at build
-      time for the bundled lists and inside the app for opt-in updates straight from the upstream list sites.
-      Lists are split to stay under WebKit's 150,000-rule limit.
-- [ ] Cookie banners: hidden with CSS, plus automatic "Reject all" scripts for common consent tools
+- [x] Content blocking with `WKContentRuleList`, using EasyList (ads), EasyPrivacy (trackers) and EasyList Cookie
+      (cookie banners). Each category can be switched on or off. (Lists are bundled; updates are not yet implemented.)
+- [x] A converter from Adblock Plus filter syntax to WebKit's JSON format, written in Swift (`ABPConverter.swift`).
+      Deviation: it runs at launch on the bundled lists, not at build time; the compiled rules are cached by WebKit.
+      Lists are split into 50,000-rule chunks. Filters WebKit cannot express exactly (scriptlets, `$popup`,
+      `$redirect`, `:has-text`, `{n,m}` repetition, alternation) are skipped, never approximated.
+      [ ] Opt-in updates from the upstream list sites (not yet implemented).
+- [ ] Cookie banners: hidden with CSS (done, via the EasyList Cookie List), plus automatic "Reject all" scripts for common consent tools
       (OneTrust, Cookiebot, Didomi, Quantcast, TrustArc, Usercentrics, …).
 - [ ] Per site: turn blocking off (remembered), a count of blocked items in the toolbar, and a list of what was
       blocked on the page.
-- [ ] HTTPS-only mode: upgrade `http://` to HTTPS; if HTTPS fails, show a warning page with **Continue with HTTP**.
-      `localhost` and IP addresses are exempt.
-- [ ] Attribution and license notices for the lists (GPLv3 / CC BY-SA).
+- [x] HTTPS-only mode: upgrade `http://` to HTTPS; if HTTPS fails, show a warning page with **Continue with HTTP**.
+      `localhost` and IP addresses are exempt. The Continue choice lasts until the app quits.
+- [x] Attribution and license notices for the lists (GPLv3 / CC BY-SA): `PerchBrowser/Blocklists/NOTICE.txt`.
 
 ### Phase 3: History and navigation (v1.5)
 - [ ] Local history in SQLite with full-text search (FTS5), using the system `libsqlite3` with no extra

@@ -10,7 +10,7 @@ let package = Package(
         .executableTarget(
             name: "PerchBrowser",
             path: "PerchBrowser",
-            exclude: ["Info.plist", "PerchBrowser.entitlements", "Assets.xcassets", "AppIcon.icon", "AppIcon.icns"]
+            exclude: ["Info.plist", "PerchBrowser.entitlements", "Assets.xcassets", "AppIcon.icon", "AppIcon.icns", "Blocklists"]
         ),
         .testTarget(
             name: "PerchBrowserTests",
