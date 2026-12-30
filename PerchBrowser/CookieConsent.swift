@@ -14,13 +14,15 @@ enum CookieConsent {
         "#CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll",  // Cookiebot
         "#CybotCookiebotDialogBodyButtonDecline",                    // Cookiebot
         "#didomi-notice-disagree-button",                            // Didomi
-        "[data-testid=\"uc-deny-all-button\"]",                      // Usercentrics (current)
+        "#truste-consent-required",                                  // TrustArc ("Reject Optional")
+        ".uc-deny-button",                                           // Usercentrics (current: aside#usercentrics-cmp-ui)
+        "[data-testid=\"uc-deny-all-button\"]",                      // Usercentrics (earlier)
         "#uc-btn-deny-banner",                                       // Usercentrics (earlier)
     ]
 
     /// Labels that mean "reject all" (compared case-insensitively, whitespace collapsed).
     static let rejectLabels = [
-        "reject all", "reject all cookies", "decline all", "deny all", "disagree",
+        "reject all", "reject all cookies", "decline all", "deny all", "deny", "disagree", "reject optional",
         "only necessary cookies", "necessary cookies only", "continue without accepting",
     ]
 

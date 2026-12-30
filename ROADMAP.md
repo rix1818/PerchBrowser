@@ -47,9 +47,9 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
       on by default, Settings ▸ Privacy): done for OneTrust, Cookiebot and Didomi by selector, and for other tools by a
       visible "Reject all" button inside a consent-like container. Usercentrics: the deny button is searched in its
       open shadow root, which is also watched for late banners. Quantcast ("Disagree") and TrustArc ("Continue without
-      accepting") use the label rule inside their containers. Covered by fixture tests only. Still open: checking each
-      one on a live site (the sandboxed browser was blocked by Cloudflare on one Usercentrics site and got SAP's own
-      banner on the TrustArc one), and closed shadow roots, which stay out of reach.
+      accepting") use the label rule inside their containers. Covered by fixture tests only. Live check: the current Usercentrics markup (`aside#usercentrics-cmp-ui`, deny button `.uc-deny-button`) and
+      TrustArc's "Reject Optional" (`#truste-consent-required`) were missing and are now covered, with fixtures copied
+      from those pages. Still open: a live check of Quantcast, and closed shadow roots, which stay out of reach.
 - [x] Per site: turn blocking off for a site (remembered, applies to its subdomains), from the ••• menu.
 - [-] Per site: a count of blocked items in the toolbar, and a list of what was blocked on the page. Dropped: WebKit
       content blockers expose no statistics and page scripts cannot see blocked requests. An estimate from the page's

@@ -122,6 +122,51 @@ final class CookieConsentTests: XCTestCase {
         XCTAssertTrue(try wasRejected(in: webView))
     }
 
+    /// Markup copied from usercentrics.com (checked in the browser): `aside#usercentrics-cmp-ui` with an open shadow
+    /// root, and a deny button with no data-testid.
+    func testUsercentricsCurrentMarkupDenyIsClicked() throws {
+        let webView = loadPage("""
+        <html><body>
+          <aside id="usercentrics-cmp-ui"></aside>
+          <script>
+            var root = document.getElementById('usercentrics-cmp-ui').attachShadow({ mode: 'open' });
+            root.innerHTML = '<div role="dialog"><button id="deny" class="deny uc-deny-button" onclick="window.__rejected = true">Deny</button>'
+              + '<button id="accept" class="accept uc-accept-button">Accept all and close</button></div>';
+          </script>
+        </body></html>
+        """)
+        XCTAssertTrue(try wasRejected(in: webView))
+    }
+
+    /// Markup copied from trustarc.com (checked in the browser): the banner is `#truste-consent-track`, and the
+    /// reject button is `#truste-consent-required`, labelled "Reject Optional".
+    func testTrustArcRejectOptionalIsClicked() throws {
+        let webView = loadPage("""
+        <html><body>
+          <div id="consent_blackbar">
+            <div id="truste-consent-track" role="banner">
+              <div id="truste-consent-content">We use cookies.</div>
+              <div id="truste-consent-buttons">
+                <button id="truste-consent-required" onclick="window.__rejected = true">Reject Optional</button>
+              </div>
+            </div>
+          </div>
+        </body></html>
+        """)
+        XCTAssertTrue(try wasRejected(in: webView))
+    }
+
+    func testRejectOptionalLabelInsideConsentContainerIsClicked() throws {
+        let webView = loadPage("""
+        <html><body>
+          <div class="cookie-banner">
+            <button onclick="window.__rejected = true">Reject Optional</button>
+          </div>
+        </body></html>
+        """)
+        XCTAssertTrue(try wasRejected(in: webView))
+    }
+
     func testUsercentricsBannerRenderedLaterInShadowRootIsClicked() throws {
         let webView = loadPage("""
         <html><body>
