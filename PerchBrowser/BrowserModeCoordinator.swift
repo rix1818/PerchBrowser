@@ -288,6 +288,7 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
     @objc func actualSize(_ sender: Any?) { if content.isViewLoaded { content.actualSize() } }
     @objc func savePDF(_ sender: Any?) { if content.isViewLoaded { content.savePDF() } }
     @objc func togglePictureInPicture(_ sender: Any?) { if content.isViewLoaded { content.togglePictureInPicture() } }
+    @objc func toggleReaderMode(_ sender: Any?) { if content.isViewLoaded { content.toggleReaderMode() } }
     @objc func printPage(_ sender: Any?) { if content.isViewLoaded { content.printPage() } }
     @objc func openSettings(_ sender: Any?) { showSettings() }
 

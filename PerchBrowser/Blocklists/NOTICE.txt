@@ -11,3 +11,8 @@ They are converted to WebKit content-blocking rules at runtime by ABPConverter.s
 The lists are copied unmodified from the sources above. The EasyList Cookie List header names
 https://easylist.to/ as its homepage; the copy served at secure.fanboy.co.nz is the one the opt-in
 updates fetch. Forums and contact: https://forums.lanik.us/ and easylist@protonmail.com.
+
+Reader mode uses Readability.js (Mozilla, Apache License 2.0), shipped as PerchBrowser/Readability.js.
+  Copyright (c) 2010 Arc90 Inc. Mozilla changes are under the same license.
+  https://github.com/mozilla/readability (npm: @mozilla/readability 0.6.0)
+  The license text is at http://www.apache.org/licenses/LICENSE-2.0; the file header carries the notice.

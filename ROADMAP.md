@@ -77,7 +77,9 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
       Battery saver still pauses everywhere (`MediaControls.swift`).
 - [x] Picture-in-picture (••• menu and ⌘⇧P) for the playing video. Not yet verified in the running app: WebKit may
       refuse PiP without a user gesture, and the error is shown if so.
-- [ ] Reader mode using bundled Readability.js (Apache-2.0), with font and size options.
+- [x] Reader mode using bundled Readability.js (Apache-2.0), with font and size options (••• ▸ Reader Mode, ⌘⇧R; `ReaderMode.swift`).
+      Article HTML is sanitized, the reader view runs no JavaScript, and its Content-Security-Policy blocks scripts. Find in page
+      still searches the page underneath, not the article. Not yet verified on live sites.
 - [x] Screenshots of the visible area or the full page, to the clipboard or a file (••• ▸ Screenshot; `PageScreenshot.swift`).
       The whole page uses the same capture as Save as PDF.
 - [x] Custom CSS and JS per site: ••• ▸ Custom CSS & JavaScript for <host>… (`SiteStyles.swift`, `SiteStyleEditor.swift`).

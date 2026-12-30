@@ -103,6 +103,8 @@ PerchBrowser/
   PageScreenshot.swift             capturas (área visible o página entera) como imagen o PNG
   SiteStyles.swift                 CSS y JavaScript por sitio (almacenamiento y scripts de usuario)
   SiteStyleEditor.swift            editor de CSS y JavaScript por sitio
+  ReaderMode.swift                 modo lectura: extrae el artículo y muestra la superposición
+  Readability.js                   Readability de Mozilla (Apache-2.0), usada por el modo lectura
   QuickSwitcher.swift              ⌘K: buscar entre pestañas abiertas, favoritos e historial reciente
   FuzzyMatch.swift                 coincidencia aproximada (letras en orden) para ⌘K
   ABPConverter.swift               convierte listas estilo Adblock Plus a reglas de WebKit (sin red)
@@ -172,6 +174,8 @@ PerchBrowser/
 - **Medios al ocultar**: por defecto, el audio y el vídeo siguen reproduciéndose al ocultar la ventana. Mientras un sitio reproduce medios, no se suspende su pestaña por inactividad. ••• ▸ *Pausar medios al ocultar en <sitio>* los pausa al ocultar; la opción vuelve a dejarlos reproducirse. El modo ahorro de batería los pausa siempre. ••• ▸ *Imagen en imagen* (⌘⇧P) abre el vídeo que se reproduce en una ventana flotante.
 
 - **CSS y JavaScript por sitio**: ••• ▸ *Custom CSS & JavaScript para <sitio>…* abre un editor con dos campos. El CSS se añade al empezar a cargar la página y el JavaScript se ejecuta cuando la página ya está cargada, solo en el documento principal. Se aplica solo al host exacto (no a sus subdominios). Guardar recarga la página. El JavaScript tiene el mismo acceso que la propia página, así que solo añade código de confianza. Los datos se guardan en este Mac, también en Private Mode.
+
+- **Modo lectura**: ••• ▸ *Reader Mode* o ⌘⇧R muestra solo el artículo de la página, con fuente serif o sans-serif y tamaño de 14 a 28 pt (A− / A+). La extracción usa Readability de Mozilla, que va incluida. El texto se limpia antes de mostrarlo (sin scripts, manejadores de eventos ni enlaces `javascript:`), y la vista no ejecuta JavaScript. Los enlaces se abren en una pestaña nueva. Esc o *Done* cierra el modo lectura. Las páginas sin artículo muestran un aviso.
 
 - **Capturas**: ••• ▸ *Screenshot* copia o guarda como PNG lo visible en la página, o la página entera. La captura de página entera usa el mismo método que *Guardar como PDF*; las páginas muy largas se reducen para que el lado mayor no pase de 16 384 píxeles.
 

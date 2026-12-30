@@ -102,6 +102,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         browser.addItem(.separator())
         add("Save as PDF…", #selector(BrowserModeCoordinator.savePDF(_:)), "s", [.command, .shift])
         add("Picture in Picture", #selector(BrowserModeCoordinator.togglePictureInPicture(_:)), "p", [.command, .shift])
+        add("Reader Mode", #selector(BrowserModeCoordinator.toggleReaderMode(_:)), "r", [.command, .shift])
         add("Print…", #selector(BrowserModeCoordinator.printPage(_:)), "p")
         browserItem.submenu = browser
         main.addItem(browserItem)
