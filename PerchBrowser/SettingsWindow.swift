@@ -40,9 +40,12 @@ struct SettingsView: View {
     @AppStorage(Settings.Key.hideCookieBanners) private var hideCookieBanners = true
     @AppStorage(Settings.Key.httpsOnly) private var httpsOnly = true
     @AppStorage(Settings.Key.autoRejectCookies) private var autoRejectCookies = true
+    @AppStorage(Settings.Key.autoUpdateLists) private var autoUpdateLists = false
 
     @State private var lastSample: UInt64?
     @State private var lastDelta: String?
+    @State private var updateStatus: String?
+    @State private var isUpdating = false
 
     var body: some View {
         Form {
@@ -70,9 +73,33 @@ struct SettingsView: View {
                 Text("Clicks \"Reject all\" on cookie banners that offer it. Applies to pages loaded from now on. "
                      + "Per-site blocking: use the ••• menu on the site.")
                     .font(.caption).foregroundStyle(.secondary)
-                Text("Filter lists: EasyList, EasyPrivacy and EasyList Cookie, bundled and converted on this Mac. "
-                     + "Nothing is downloaded. Changes apply to pages loaded from now on. HTTPS-only upgrades "
-                     + "http:// pages and shows a warning instead of loading them unencrypted.")
+                Text("HTTPS-only upgrades http:// pages and shows a warning instead of loading them unencrypted.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+
+            Section("Filter lists") {
+                Toggle("Update filter lists from their sites", isOn: $autoUpdateLists)
+                    .onChange(of: autoUpdateLists) { _, on in
+                        if on {
+                            runUpdate()
+                        } else {
+                            BlocklistUpdater.disable()
+                            updateStatus = "Using the lists bundled with the app. Downloads were deleted."
+                        }
+                    }
+                HStack {
+                    Button("Update now") { runUpdate() }
+                        .disabled(!autoUpdateLists || isUpdating)
+                    if isUpdating { ProgressView().controlSize(.small) }
+                }
+                if let updateStatus {
+                    Text(updateStatus).font(.callout).foregroundStyle(.secondary)
+                }
+                Text("Off by default: nothing is downloaded. When on, the lists you have switched on are fetched from "
+                     + "easylist.to and secure.fanboy.co.nz at most once a week (checked at launch) and when you press "
+                     + "Update now. Those servers see your IP address. No cookies or browsing data are sent. A download "
+                     + "must be a valid filter list before it replaces the bundled one. Changes apply to pages loaded "
+                     + "from now on.")
                     .font(.caption).foregroundStyle(.secondary)
             }
 
@@ -105,6 +132,30 @@ struct SettingsView: View {
 
     private func costRow(_ title: String, _ cost: String) -> some View {
         LabeledContent(title) { Text(cost).font(.callout).foregroundStyle(.secondary) }
+    }
+
+    private func runUpdate() {
+        guard autoUpdateLists else { return }
+        isUpdating = true
+        BlocklistUpdater.updateEnabled { outcomes in
+            isUpdating = false
+            guard autoUpdateLists else { return }
+            updateStatus = Self.summary(outcomes)
+        }
+    }
+
+    private static func summary(_ outcomes: [(Blocklists.Category, BlocklistUpdater.Outcome)]) -> String {
+        if outcomes.isEmpty { return "Switch on a filter list first." }
+        var parts: [String] = []
+        let updated = outcomes.filter { $0.1 == .updated }.map { $0.0.displayName }
+        if !updated.isEmpty { parts.append("Updated: " + updated.joined(separator: ", ") + ".") }
+        if outcomes.allSatisfy({ $0.1 == .unchanged }) { parts.append("Already up to date.") }
+        for (category, outcome) in outcomes {
+            if case .failed(let reason) = outcome {
+                parts.append("\(category.displayName) not updated: \(reason).")
+            }
+        }
+        return parts.joined(separator: " ")
     }
 
     private func measure() {

@@ -148,6 +148,7 @@ final class Settings {
         static let hideCookieBanners = "perch.hideCookieBanners"
         static let httpsOnly = "perch.httpsOnly"
         static let autoRejectCookies = "perch.autoRejectCookies"
+        static let autoUpdateLists = "perch.autoUpdateLists"
         static let blockingOffHosts = "perch.blockingOffHosts"
     }
 
@@ -168,6 +169,7 @@ final class Settings {
             Key.hideCookieBanners: true,
             Key.httpsOnly: true,
             Key.autoRejectCookies: true,
+            Key.autoUpdateLists: false,
         ])
     }
 
@@ -175,6 +177,12 @@ final class Settings {
     var autoRejectCookies: Bool {
         get { defaults.bool(forKey: Key.autoRejectCookies) }
         set { defaults.set(newValue, forKey: Key.autoRejectCookies) }
+    }
+
+    /// Opt-in: download the filter lists from their upstream sites (weekly at launch, and on "Update now").
+    var autoUpdateLists: Bool {
+        get { defaults.bool(forKey: Key.autoUpdateLists) }
+        set { defaults.set(newValue, forKey: Key.autoUpdateLists) }
     }
 
     /// Hosts where the user turned content blocking off. A host also covers its subdomains.

@@ -96,6 +96,7 @@ PerchBrowser/
   SettingsWindow.swift             ventana de ajustes en SwiftUI (⌘,), se crea al abrirla
   Blocklists.swift                 bloqueo de anuncios, rastreadores y avisos de cookies (WKContentRuleList)
   ABPConverter.swift               convierte listas estilo Adblock Plus a reglas de WebKit (sin red)
+  BlocklistUpdater.swift           descarga opcional de las listas (desactivada por defecto)
   Blocklists/                      listas EasyList incluidas + NOTICE.txt (licencias)
   WebViewFactory.swift             configuración mínima, data store persistente/privado
   WebNavigationHandler.swift       navegación 100 % dentro de la app, errores, descargas + notificaciones, popups de login
@@ -148,7 +149,8 @@ PerchBrowser/
 
 ## Privacidad
 
-- **Bloqueo de anuncios, rastreadores y avisos de cookies**: ajustes ▸ Privacidad. Las listas EasyList van incluidas en la app y se convierten a reglas de WebKit al abrir. No hay red de por medio. Los cambios afectan a las páginas que se carguen a partir de ahora.
+- **Bloqueo de anuncios, rastreadores y avisos de cookies**: ajustes ▸ Privacidad. Las listas EasyList van incluidas en la app y se convierten a reglas de WebKit al abrir. Los cambios afectan a las páginas que se carguen a partir de ahora.
+- **Actualizar listas (opcional, desactivado por defecto)**: ajustes ▸ Filter lists. Si lo activas, PerchBrowser descarga las listas activas de easylist.to y secure.fanboy.co.nz como mucho una vez por semana (al abrir) y al pulsar «Update now». Esos servidores ven tu IP; no se envían cookies ni datos de navegación. Una descarga solo sustituye a la incluida si es una lista de filtros válida. Al desactivarlo se vuelve a las listas incluidas y se borran las descargas.
 - **Rechazo automático de cookies**: ajustes ▸ Privacidad. Pulsa «Rechazar todo» en avisos de cookies de OneTrust, Cookiebot, Didomi y otros que muestren ese botón. Se aplica a las páginas que se carguen a partir de ahora.
 - **Bloqueo por sitio**: en el menú ••• ▸ «Turn Off Blocking for <sitio>» (o «Turn On…» para reactivarlo). Se recuerda y vale también para sus subdominios; la página se recarga.
 - **Solo HTTPS**: `http://` se sube a `https://`. Si HTTPS falla, se muestra una advertencia con **Continuar con HTTP** (válido hasta cerrar la app). `localhost` y las IP no se suben.
@@ -177,7 +179,7 @@ PerchBrowser/
 - Sin favicons, historial/marcadores ni extensiones todavía.
 - No hay contador de elementos bloqueados ni lista de lo bloqueado: WebKit no ofrece esos datos, así que no se muestra.
 - El rechazo automático no llega a los avisos dentro de shadow DOM ni a los iframes de otro dominio.
-- Las listas de bloqueo vienen incluidas y no se actualizan solas; las reglas que WebKit no puede expresar
+- Las listas vienen incluidas; la actualización es opcional y no se verifica con firma, solo con formato y tamaño; las reglas que WebKit no puede expresar
   exactamente (scripts de EasyList, `$popup`, `:has-text`…) se omiten, así que bloquean un poco menos.
 - El `.xcodeproj` se escribió a mano. Si Xcode se queja de algo del proyecto, usa `File ▸ New ▸ Project` y
   arrastra la carpeta `PerchBrowser/`, o abre `Package.swift`.

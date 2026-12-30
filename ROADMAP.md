@@ -33,12 +33,16 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
 
 ### Phase 2: Privacy (v1.4)
 - [x] Content blocking with `WKContentRuleList`, using EasyList (ads), EasyPrivacy (trackers) and EasyList Cookie
-      (cookie banners). Each category can be switched on or off. (Lists are bundled; updates are not yet implemented.)
+      (cookie banners). Each category can be switched on or off. (Lists are bundled; optional updates are in Settings ▸ Filter lists.)
 - [x] A converter from Adblock Plus filter syntax to WebKit's JSON format, written in Swift (`ABPConverter.swift`).
       Deviation: it runs at launch on the bundled lists, not at build time; the compiled rules are cached by WebKit.
       Lists are split into 50,000-rule chunks. Filters WebKit cannot express exactly (scriptlets, `$popup`,
       `$redirect`, `:has-text`, `{n,m}` repetition, alternation) are skipped, never approximated.
-      [ ] Opt-in updates from the upstream list sites (not yet implemented).
+      [x] Opt-in updates from the upstream list sites (`BlocklistUpdater.swift`). Off by default. When on: checked at
+          launch at most once a week, and on "Update now". Each download must start with `[Adblock Plus` and be
+          1 KB to 20 MB before it replaces the bundled copy. Downloads are stored in Application Support, named by
+          their content, so a new version compiles fresh. Turning it off returns to the bundled lists.
+          Not done: signature checks (upstream publishes none), and a timer that runs while the app is open.
 - [ ] Cookie banners: hidden with CSS (done, via the EasyList Cookie List). Automatic "Reject all" (`CookieConsent.swift`,
       on by default, Settings ▸ Privacy): done for OneTrust, Cookiebot and Didomi by selector, and for other tools by a
       visible "Reject all" button inside a consent-like container. Still open: Quantcast, TrustArc and Usercentrics
