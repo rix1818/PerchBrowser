@@ -18,6 +18,10 @@ enum BlocklistUpdater {
     static let maximumBytes = 20_000_000
 
     private static let lastCheckKey = "perch.blocklistLastCheck"
+    /// Incremented by `disable()` so any in-flight download is ignored when it finishes.
+    private static var generation = 0
+    /// Non-empty while an update run is in flight; concurrent callers coalesce onto it.
+    private static var pendingCompletions: [([(Blocklists.Category, Outcome)]) -> Void] = []
 
     /// Fetches a URL and returns its body. Replaced in tests. The default session keeps no cookies and no cache.
     static var fetch: (URL, @escaping (Result<Data, Error>) -> Void) -> Void = { url, done in
@@ -64,19 +68,41 @@ enum BlocklistUpdater {
     }
 
     /// Downloads and installs every category that is switched on, one after another. Completion runs on the main
-    /// queue with one outcome per category.
+    /// queue with one outcome per category. Concurrent calls coalesce onto the in-flight run.
     static func updateEnabled(completion: @escaping ([(Blocklists.Category, Outcome)]) -> Void) {
-        UserDefaults.standard.set(Date(), forKey: lastCheckKey)
+        if !pendingCompletions.isEmpty {
+            pendingCompletions.append(completion)
+            return
+        }
+        pendingCompletions = [completion]
+        let runGeneration = generation
         let categories = Blocklists.Category.allCases.filter(\.isEnabled)
         var outcomes: [(Blocklists.Category, Outcome)] = []
 
+        func finish(_ results: [(Blocklists.Category, Outcome)]) {
+            let callbacks = pendingCompletions
+            pendingCompletions.removeAll()
+            callbacks.forEach { $0(results) }
+        }
+
         func next(_ remaining: ArraySlice<Blocklists.Category>) {
+            guard generation == runGeneration, Settings.shared.autoUpdateLists else {
+                finish([])
+                return
+            }
             guard let category = remaining.first else {
-                completion(outcomes)
+                if outcomes.contains(where: { $0.1 == .updated || $0.1 == .unchanged }) {
+                    UserDefaults.standard.set(Date(), forKey: lastCheckKey)
+                }
+                finish(outcomes)
                 return
             }
             fetch(category.upstreamURL) { result in
                 DispatchQueue.main.async {
+                    guard generation == runGeneration, Settings.shared.autoUpdateLists else {
+                        finish([])
+                        return
+                    }
                     outcomes.append((category, outcome(for: result, category: category)))
                     next(remaining.dropFirst())
                 }
@@ -85,11 +111,15 @@ enum BlocklistUpdater {
         next(categories[...])
     }
 
-    /// Goes back to the bundled lists for every category and deletes the downloads.
+    /// Goes back to the bundled lists for every category and deletes the downloads. Cancels any in-flight run.
     static func disable() {
+        generation += 1
+        let callbacks = pendingCompletions
+        pendingCompletions.removeAll()
         for category in Blocklists.Category.allCases {
             Blocklists.revertToBundled(category)
         }
+        callbacks.forEach { $0([]) }
     }
 
     private static func outcome(for result: Result<Data, Error>, category: Blocklists.Category) -> Outcome {

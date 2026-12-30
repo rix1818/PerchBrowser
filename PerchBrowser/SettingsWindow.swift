@@ -139,6 +139,7 @@ struct SettingsView: View {
         isUpdating = true
         BlocklistUpdater.updateEnabled { outcomes in
             isUpdating = false
+            guard autoUpdateLists else { return }
             updateStatus = Self.summary(outcomes)
         }
     }

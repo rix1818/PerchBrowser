@@ -64,6 +64,9 @@ enum Blocklists {
 
     /// Compiled rule lists per category. A category is absent until its rules are ready.
     static var compiled: [Category: [WKContentRuleList]] = [:]
+    /// Source tag that produced `compiled[category]`, so hot-swapping a new download keeps the old rules active
+    /// until the replacement finishes compiling.
+    private static var compiledTag: [Category: String] = [:]
     /// Categories being prepared right now (main queue only).
     private static var preparing: Set<Category> = []
 
@@ -90,7 +93,10 @@ enum Blocklists {
     /// Categories are handled ONE AT A TIME, because a conversion holds a few tens of MB while it runs.
     /// Disabled categories are skipped; they are prepared when switched on. Safe to call repeatedly. Main queue only.
     static func prepare() {
-        let pending = Category.allCases.filter { $0.isEnabled && compiled[$0] == nil && !preparing.contains($0) }
+        let pending = Category.allCases.filter { category in
+            guard category.isEnabled, !preparing.contains(category) else { return false }
+            return compiled[category] == nil || compiledTag[category] != activeSource(category)?.tag
+        }
         guard !pending.isEmpty else { return }
         preparing.formUnion(pending)
         prepareNext(pending[...])
@@ -158,10 +164,9 @@ enum Blocklists {
         "perch.blocklistDownloadTag.\(category.rawValue)"
     }
 
-    /// Recompiles one category from its current source and tells live pages.
+    /// Recompiles one category from its current source while keeping the previous rules active until ready.
     private static func refresh(_ category: Category) {
-        compiled[category] = nil
-        settingsDidChange()
+        prepare()
     }
 
     private static func prepareNext(_ remaining: ArraySlice<Category>) {
@@ -182,7 +187,7 @@ enum Blocklists {
         // and prepare the new text instead.
         let complete: ([WKContentRuleList]?) -> Void = { lists in
             if activeSource(category)?.tag == source.tag {
-                store(lists, for: category)
+                store(lists, tag: source.tag, for: category)
                 finish()
             } else {
                 finish()
@@ -209,9 +214,10 @@ enum Blocklists {
         }
     }
 
-    private static func store(_ lists: [WKContentRuleList]?, for category: Category) {
+    private static func store(_ lists: [WKContentRuleList]?, tag: String, for category: Category) {
         guard let lists, !lists.isEmpty else { return }
         compiled[category] = lists
+        compiledTag[category] = tag
         NotificationCenter.default.post(name: didChange, object: nil)
     }
 

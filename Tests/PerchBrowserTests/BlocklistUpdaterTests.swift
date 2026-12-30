@@ -9,6 +9,7 @@ final class BlocklistUpdaterTests: XCTestCase {
     private var priorFetch: ((URL, @escaping (Result<Data, Error>) -> Void) -> Void)!
     private var priorSwitches: [Blocklists.Category: Bool] = [:]
     private var priorUpdates: Bool!
+    private var priorLastCheck: Date?
 
     override func setUp() {
         super.setUp()
@@ -19,7 +20,10 @@ final class BlocklistUpdaterTests: XCTestCase {
             priorSwitches[category] = category.isEnabled
         }
         priorUpdates = Settings.shared.autoUpdateLists
+        priorLastCheck = BlocklistUpdater.lastCheck
         Blocklists.downloadsDirectory = folder
+        Settings.shared.autoUpdateLists = true
+        UserDefaults.standard.removeObject(forKey: "perch.blocklistLastCheck")
         setEnabled(.ads, true)
         addTeardownBlock {
             for category in Blocklists.Category.allCases {
@@ -29,6 +33,11 @@ final class BlocklistUpdaterTests: XCTestCase {
             Blocklists.downloadsDirectory = self.priorFolder
             BlocklistUpdater.fetch = self.priorFetch
             Settings.shared.autoUpdateLists = self.priorUpdates
+            if let priorLastCheck = self.priorLastCheck {
+                UserDefaults.standard.set(priorLastCheck, forKey: "perch.blocklistLastCheck")
+            } else {
+                UserDefaults.standard.removeObject(forKey: "perch.blocklistLastCheck")
+            }
             try? FileManager.default.removeItem(at: self.folder)
         }
     }
@@ -75,9 +84,9 @@ final class BlocklistUpdaterTests: XCTestCase {
         XCTAssertNotEqual(first, second, "a new version must not reuse the old compiled rules")
     }
 
-    func testUpdateInstallsValidListsAndReportsBadOnes() {
+    func testUpdateInstallsValidListsAndReportsBadOnes() throws {
         setEnabled(.trackers, false)
-        setEnabled(.cookieBanners, false)
+        setEnabled(.cookieBanners, true)
         let list = validList()
         BlocklistUpdater.fetch = { url, done in
             done(.success(url.host == "easylist.to" ? list : Data("<html>maintenance</html>".utf8)))
@@ -91,11 +100,16 @@ final class BlocklistUpdaterTests: XCTestCase {
         }
         wait(for: [finished], timeout: 10)
 
-        XCTAssertEqual(outcomes.count, 1, "only the switched-on lists are fetched")
-        XCTAssertEqual(outcomes.first?.0, .ads)
-        XCTAssertEqual(outcomes.first?.1, .updated)
+        XCTAssertEqual(outcomes.count, 2, "only the switched-on lists are fetched")
+        XCTAssertEqual(outcomes.first(where: { $0.0 == .ads })?.1, .updated)
+        if case .failed = outcomes.first(where: { $0.0 == .cookieBanners })?.1 {
+            // expected
+        } else {
+            XCTFail("HTML response for cookie banners must be reported as failed")
+        }
         XCTAssertTrue(try XCTUnwrap(Blocklists.activeSource(.ads)).tag.hasPrefix("ads.d"))
-        XCTAssertNotNil(UserDefaults.standard.object(forKey: "perch.blocklistLastCheck"))
+        XCTAssertNil(UserDefaults.standard.string(forKey: "perch.blocklistDownloadTag.cookieBanners"))
+        XCTAssertNotNil(BlocklistUpdater.lastCheck)
     }
 
     func testFailedDownloadKeepsTheCurrentList() {
@@ -115,6 +129,53 @@ final class BlocklistUpdaterTests: XCTestCase {
             return XCTFail("a network failure must be reported, not applied")
         }
         XCTAssertNil(UserDefaults.standard.string(forKey: "perch.blocklistDownloadTag.ads"))
+        XCTAssertNil(BlocklistUpdater.lastCheck, "an offline failure must not suppress updates for a week")
+    }
+
+    func testDisablingMidDownloadDoesNotInstallInFlightResult() {
+        setEnabled(.trackers, false)
+        setEnabled(.cookieBanners, false)
+        let list = validList("late.example")
+        var deliver: ((Result<Data, Error>) -> Void)?
+        BlocklistUpdater.fetch = { _, done in deliver = done }
+
+        let finished = expectation(description: "update cancelled")
+        var outcomes: [(Blocklists.Category, BlocklistUpdater.Outcome)] = [(.ads, .updated)]
+        BlocklistUpdater.updateEnabled { results in
+            outcomes = results
+            finished.fulfill()
+        }
+
+        // User turns updates OFF before the network responds.
+        Settings.shared.autoUpdateLists = false
+        BlocklistUpdater.disable()
+        deliver?(.success(list))
+        wait(for: [finished], timeout: 5)
+        _ = pump(until: { false }, timeout: 0.1)
+
+        XCTAssertTrue(outcomes.isEmpty)
+        XCTAssertNil(UserDefaults.standard.string(forKey: "perch.blocklistDownloadTag.ads"))
+    }
+
+    func testConcurrentUpdateCallsCoalesceIntoOneRun() {
+        setEnabled(.trackers, false)
+        setEnabled(.cookieBanners, false)
+        let list = validList("coalesce.example")
+        var fetchCount = 0
+        var deliver: ((Result<Data, Error>) -> Void)?
+        BlocklistUpdater.fetch = { _, done in
+            fetchCount += 1
+            deliver = done
+        }
+
+        let firstDone = expectation(description: "first")
+        let secondDone = expectation(description: "second")
+        BlocklistUpdater.updateEnabled { _ in firstDone.fulfill() }
+        BlocklistUpdater.updateEnabled { _ in secondDone.fulfill() }
+
+        XCTAssertEqual(fetchCount, 1, "concurrent callers must share the in-flight run")
+        deliver?(.success(list))
+        wait(for: [firstDone, secondDone], timeout: 5)
     }
 
     func testWeeklyCheckSkipsWhenRecent() {
