@@ -279,6 +279,8 @@ final class ABPConverterTests: XCTestCase {
 
     private func compileRuleList(_ data: Data, identifier: String) throws -> WKContentRuleList {
         let json = try XCTUnwrap(String(data: data, encoding: .utf8))
+        // Compiled lists are cached by WebKit on disk; remove each one so test runs leave nothing behind.
+        addTeardownBlock { WKContentRuleListStore.default()?.removeContentRuleList(forIdentifier: identifier) { _ in } }
         let done = expectation(description: "compile \(identifier)")
         var output: Result<WKContentRuleList, Error>?
         WKContentRuleListStore.default().compileContentRuleList(forIdentifier: identifier,
@@ -302,6 +304,10 @@ final class HTTPSOnlyTests: XCTestCase {
         XCTAssertTrue(WebNavigationHandler.isLocalHost("router.local"))
         XCTAssertTrue(WebNavigationHandler.isLocalHost("intranet"))
         XCTAssertTrue(WebNavigationHandler.isLocalHost("192.168.1.1"))
+        XCTAssertTrue(WebNavigationHandler.isLocalHost("::1"))
+        XCTAssertTrue(WebNavigationHandler.isLocalHost("::ffff:127.0.0.1"))
+        XCTAssertTrue(WebNavigationHandler.isLocalHost("LOCALHOST"))
+        XCTAssertTrue(WebNavigationHandler.isLocalHost("Router.LOCAL"))
         XCTAssertFalse(WebNavigationHandler.isLocalHost("example.com"))
     }
 

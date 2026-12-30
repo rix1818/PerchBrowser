@@ -43,9 +43,12 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
     /// try to upgrade it (that would loop). Cleared as soon as the warning page finishes loading.
     private var warningBaseURL: URL?
 
+    /// The http URL each web view's warning page is about. Only a user click on that page may act on it (see
+    /// `decidePolicyFor`): a page's own script or redirect must not be able to exempt a host from HTTPS-only.
+    private var warningTargets: [ObjectIdentifier: URL] = [:]
+
     /// Scheme used by the links on the HTTPS warning page. Never reaches the network.
     private static let warningScheme = "perch-action"
-    private static let queryValueAllowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-._~"))
 
     /// Finished downloads, newest first (capped), listed in the ••• menu.
     private(set) var recentDownloads: [URL] = []
@@ -90,10 +93,16 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
         }
         let scheme = url.scheme?.lowercased() ?? ""
 
-        // Buttons on the HTTPS warning page.
+        // Buttons on the HTTPS warning page. Accepted only for a click (not a script or redirect) on the main frame,
+        // and only while a warning is actually showing for this web view. Each warning is used once.
         if scheme == Self.warningScheme {
             decisionHandler(.cancel, preferences)
-            DispatchQueue.main.async { self.handleWarningAction(url, in: webView) }
+            let target = warningTargets.removeValue(forKey: ObjectIdentifier(webView))
+            let fromWarningPage = navigationAction.targetFrame?.isMainFrame == true
+                && navigationAction.navigationType == .linkActivated
+            if fromWarningPage, let target {
+                DispatchQueue.main.async { self.handleWarningAction(url, target: target, in: webView) }
+            }
             return
         }
 
@@ -108,11 +117,15 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
             let targetsMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
 
             // HTTPS-only: a page load over http is upgraded first. Subresources and iframes are left alone.
+            // Navigating away from a warning page ends it: its buttons stop working.
+            if url != warningBaseURL { warningTargets[ObjectIdentifier(webView)] = nil }
+
             if scheme == "http", targetsMainFrame, Settings.shared.httpsOnly, url != warningBaseURL,
-               let host = url.host, !httpExemptHosts.contains(host), !Self.isLocalHost(host) {
+               let host = url.host?.lowercased(), !httpExemptHosts.contains(host), !Self.isLocalHost(host) {
                 decisionHandler(.cancel, preferences)
                 if upgradingHosts.contains(host) {
                     // The https attempt redirected back to http. Stop here instead of looping.
+                    forgetUpgrades(forHost: host)
                     DispatchQueue.main.async { self.showHTTPSWarning(for: url, in: webView) }
                 } else {
                     upgrade(navigationAction.request, from: url, in: webView)
@@ -170,7 +183,7 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
         warningBaseURL = nil
         if let url = webView.url {
             pendingUpgrades[url.absoluteString] = nil
-            upgradingHosts.remove(url.host ?? "")
+            upgradingHosts.remove(url.host?.lowercased() ?? "")
         }
         guard isForeground(webView) else { return }
         onPageFinished?(webView)
@@ -204,7 +217,7 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
 
         // A failed HTTPS upgrade: offer the warning page instead of a bare error.
         if let failingURL, let original = pendingUpgrades.removeValue(forKey: failingURL.absoluteString) {
-            upgradingHosts.remove(original.host ?? "")
+            upgradingHosts.remove(original.host?.lowercased() ?? "")
             if isForeground(webView), !Self.isHostNotFound(ns) {
                 showHTTPSWarning(for: original, in: webView)
                 return
@@ -225,25 +238,32 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
 
         var upgraded = request
         upgraded.url = secure
-        if let host = original.host { upgradingHosts.insert(host) }
+        if let host = original.host?.lowercased() { upgradingHosts.insert(host) }
         pendingUpgrades[secure.absoluteString] = original
         // Asynchronously, so the policy decision has already been returned to WebKit.
         DispatchQueue.main.async { webView.load(upgraded) }
     }
 
+
     private func showHTTPSWarning(for original: URL, in webView: WKWebView) {
         warningBaseURL = original
+        warningTargets[ObjectIdentifier(webView)] = original
         webView.loadHTMLString(Self.warningHTML(for: original), baseURL: original)
     }
 
-    private func handleWarningAction(_ url: URL, in webView: WKWebView) {
+    /// Drops the pending upgrade records for `host`, so a finished or abandoned upgrade leaves nothing behind.
+    private func forgetUpgrades(forHost host: String) {
+        upgradingHosts.remove(host)
+        pendingUpgrades = pendingUpgrades.filter { $0.value.host?.lowercased() != host }
+    }
+
+    /// `target` is the URL the warning was shown for, never a value taken from the link itself.
+    private func handleWarningAction(_ url: URL, target: URL, in webView: WKWebView) {
         switch url.host {
         case "continue":
-            let target = URLComponents(url: url, resolvingAgainstBaseURL: false)?
-                .queryItems?.first { $0.name == "to" }?.value.flatMap(URL.init(string:))
-            guard let target, target.scheme == "http", let host = target.host else { return }
+            guard target.scheme == "http", let host = target.host?.lowercased() else { return }
             httpExemptHosts.insert(host)
-            upgradingHosts.remove(host)
+            forgetUpgrades(forHost: host)
             webView.load(URLRequest(url: target))
         case "back":
             if webView.canGoBack { webView.goBack() } else { webView.load(URLRequest(url: Config.homeURL)) }
@@ -254,8 +274,10 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
 
     /// Hosts that never get an upgrade: no HTTPS to offer for them (localhost, LAN names, IP addresses).
     static func isLocalHost(_ host: String) -> Bool {
+        let host = host.lowercased()
+        if host.contains(":") { return true }                       // IPv6 literal, including IPv4-mapped forms
         if !host.contains(".") || host == "localhost" || host.hasSuffix(".local") { return true }
-        return host.allSatisfy { $0.isNumber || $0 == "." } // IPv4 literal
+        return host.allSatisfy { $0.isNumber || $0 == "." }         // IPv4 literal
     }
 
     /// DNS failures are shown as a normal error: a warning about HTTPS would not help a host that does not exist.
@@ -265,7 +287,6 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
 
     private static func warningHTML(for original: URL) -> String {
         let host = escapeHTML(original.host ?? original.absoluteString)
-        let target = original.absoluteString.addingPercentEncoding(withAllowedCharacters: queryValueAllowed) ?? ""
         return """
         <!doctype html><html><head><meta charset="utf-8">
         <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -290,7 +311,7 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
           <p><strong>\(host)</strong> couldn't be loaded over HTTPS. HTTPS-only mode is on, so the unencrypted page was not opened.</p>
           <div class="actions">
             <a class="primary" href="\(warningScheme)://back">Go back</a>
-            <a href="\(warningScheme)://continue?to=\(target)">Continue with HTTP</a>
+            <a href="\(warningScheme)://continue">Continue with HTTP</a>
           </div>
           <small>Continuing sends this site's data unencrypted. The choice lasts until you quit PerchBrowser.</small>
         </main></body></html>

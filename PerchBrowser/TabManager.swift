@@ -52,6 +52,7 @@ final class TabManager {
 
     let navigationHandler = WebNavigationHandler()
     weak var delegate: TabManagerDelegate?
+    private var blocklistsObserver: NSObjectProtocol?
 
     private enum Persist { case now, coalesced, skip }
     private var pendingPersist: DispatchWorkItem?
@@ -72,9 +73,14 @@ final class TabManager {
             self?.releaseTerminatedBackground(webView)
         }
         // Blocklists finish compiling in the background, and their switches can change: live pages follow.
-        NotificationCenter.default.addObserver(forName: Blocklists.didChange, object: nil, queue: .main) { [weak self] _ in
+        blocklistsObserver = NotificationCenter.default.addObserver(forName: Blocklists.didChange, object: nil,
+                                                                    queue: .main) { [weak self] _ in
             self?.reinstallBlocklists()
         }
+    }
+
+    deinit {
+        if let blocklistsObserver { NotificationCenter.default.removeObserver(blocklistsObserver) }
     }
 
     /// Re-applies the content-blocking rule lists to the web views that already exist. Pages pick up the

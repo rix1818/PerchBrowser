@@ -3,8 +3,8 @@ import WebKit
 
 /// Content blocking: the bundled EasyList filter lists, converted by `ABPConverter` and compiled by WebKit.
 ///
-/// Compiled rule lists are cached by WebKit on disk under versioned identifiers, so after the first launch only the
-/// (fast) conversion runs again. Nothing here touches the network.
+/// WebKit caches compiled rule lists on disk under versioned identifiers. After the first launch, a launch only
+/// looks those identifiers up: the list text is not read and not converted again. Nothing here touches the network.
 enum Blocklists {
     enum Category: String, CaseIterable {
         case ads, trackers, cookieBanners
@@ -36,31 +36,19 @@ enum Blocklists {
     /// Posted on the main queue whenever compiled rules or the enabled categories change.
     static let didChange = Notification.Name("perch.blocklistsDidChange")
 
-    /// Compiled rule lists per category, in the order they were produced. Empty until compilation finishes.
+    /// Compiled rule lists per category. A category is absent until its rules are ready.
     private static var compiled: [Category: [WKContentRuleList]] = [:]
-    private static var converting: Set<Category> = []
+    /// Categories being prepared right now (main queue only).
+    private static var preparing: Set<Category> = []
 
-    /// Compiles every category in the background. Safe to call repeatedly; finished categories are skipped.
-    /// Categories are converted ONE AT A TIME: each conversion holds a few tens of MB while it runs, and running
-    /// them together would add those peaks up at launch.
+    /// Makes the enabled categories ready: first from WebKit's cache, otherwise by converting the bundled text.
+    /// Categories are handled ONE AT A TIME, because a conversion holds a few tens of MB while it runs.
+    /// Disabled categories are skipped; they are prepared when switched on. Safe to call repeatedly. Main queue only.
     static func prepare() {
-        let pending = Category.allCases.filter { compiled[$0] == nil && !converting.contains($0) }
+        let pending = Category.allCases.filter { $0.isEnabled && compiled[$0] == nil && !preparing.contains($0) }
         guard !pending.isEmpty else { return }
-        converting.formUnion(pending)
-
-        DispatchQueue.global(qos: .utility).async {
-            for category in pending {
-                let result = loadSource(category).map { ABPConverter.convert($0) }
-                DispatchQueue.main.async {
-                    converting.remove(category)
-                    guard let result else {
-                        NSLog("PerchBrowser: missing blocklist \(category.resourceName)")
-                        return
-                    }
-                    compile(result.lists, for: category)
-                }
-            }
-        }
+        preparing.formUnion(pending)
+        prepareNext(pending[...])
     }
 
     /// Makes `controller` apply exactly the enabled categories. Replaces whatever it had before.
@@ -73,27 +61,100 @@ enum Blocklists {
         }
     }
 
-    /// Called after the user flips a category switch: live pages pick up the change on their next load.
+    /// Called after a category switch changes. Turning a category on prepares it; live pages follow via `didChange`.
     static func settingsDidChange() {
+        prepare()
         NotificationCenter.default.post(name: didChange, object: nil)
     }
 
     // MARK: - Private
+
+    private static func prepareNext(_ remaining: ArraySlice<Category>) {
+        guard let category = remaining.first else { return }
+        let rest = remaining.dropFirst()
+        let finish = {
+            preparing.remove(category)
+            prepareNext(rest)
+        }
+
+        lookUpCached(category) { cached in
+            if let cached {
+                store(cached, for: category)
+                finish()
+                return
+            }
+            DispatchQueue.global(qos: .utility).async {
+                let result = loadSource(category).map { ABPConverter.convert($0) }
+                DispatchQueue.main.async {
+                    guard let result else {
+                        NSLog("PerchBrowser: missing blocklist \(category.resourceName)")
+                        finish()
+                        return
+                    }
+                    compile(result.lists, for: category) { lists in
+                        store(lists, for: category)
+                        finish()
+                    }
+                }
+            }
+        }
+    }
+
+    private static func store(_ lists: [WKContentRuleList]?, for category: Category) {
+        guard let lists, !lists.isEmpty else { return }
+        compiled[category] = lists
+        NotificationCenter.default.post(name: didChange, object: nil)
+    }
 
     private static func loadSource(_ category: Category) -> String? {
         guard let url = Bundle.main.url(forResource: category.resourceName, withExtension: "txt") else { return nil }
         return try? String(contentsOf: url, encoding: .utf8)
     }
 
-    private static func compile(_ lists: [Data], for category: Category) {
+    /// `UserDefaults` key holding how many rule lists the category was compiled into (for this cache version).
+    private static func chunkCountKey(_ category: Category) -> String {
+        "perch.blocklistChunks.\(category.rawValue).v\(cacheVersion)"
+    }
+
+    private static func identifier(_ category: Category, _ index: Int) -> String {
+        "perch.\(category.rawValue).v\(cacheVersion).\(index)"
+    }
+
+    /// Looks up the lists WebKit already compiled for this category. Completion is called on the main queue with
+    /// all of them, or nil when any is missing (then the category must be converted again).
+    private static func lookUpCached(_ category: Category, completion: @escaping ([WKContentRuleList]?) -> Void) {
+        guard let count = UserDefaults.standard.object(forKey: chunkCountKey(category)) as? Int, count > 0,
+              let store = WKContentRuleListStore.default() else {
+            completion(nil)
+            return
+        }
+        let group = DispatchGroup()
+        var found = [WKContentRuleList?](repeating: nil, count: count)
+        for index in 0..<count {
+            group.enter()
+            store.lookUpContentRuleList(forIdentifier: identifier(category, index)) { list, _ in
+                found[index] = list
+                group.leave()
+            }
+        }
+        group.notify(queue: .main) {
+            completion(found.allSatisfy { $0 != nil } ? found.compactMap { $0 } : nil)
+        }
+    }
+
+    /// Compiles converted rule lists, reusing any that WebKit already has. Completion runs on the main queue with
+    /// the compiled lists, or nil when at least one failed (the count is then not remembered, so the next launch
+    /// converts again).
+    private static func compile(_ lists: [Data], for category: Category,
+                                completion: @escaping ([WKContentRuleList]?) -> Void) {
         let store = WKContentRuleListStore.default()
         let group = DispatchGroup()
         var slots = [WKContentRuleList?](repeating: nil, count: lists.count)
 
         for (index, data) in lists.enumerated() {
             group.enter()
-            let identifier = "perch.\(category.rawValue).v\(cacheVersion).\(index)"
-            store?.lookUpContentRuleList(forIdentifier: identifier) { existing, _ in
+            let id = identifier(category, index)
+            store?.lookUpContentRuleList(forIdentifier: id) { existing, _ in
                 if let existing {
                     slots[index] = existing
                     group.leave()
@@ -103,9 +164,9 @@ enum Blocklists {
                     group.leave()
                     return
                 }
-                store?.compileContentRuleList(forIdentifier: identifier, encodedContentRuleList: json) { list, error in
+                store?.compileContentRuleList(forIdentifier: id, encodedContentRuleList: json) { list, error in
                     if let error {
-                        NSLog("PerchBrowser: could not compile \(identifier): \(error.localizedDescription)")
+                        NSLog("PerchBrowser: could not compile \(id): \(error.localizedDescription)")
                     }
                     slots[index] = list
                     group.leave()
@@ -114,8 +175,13 @@ enum Blocklists {
         }
 
         group.notify(queue: .main) {
-            compiled[category] = slots.compactMap { $0 }
-            NotificationCenter.default.post(name: didChange, object: nil)
+            let all = slots.compactMap { $0 }
+            if all.count == lists.count {
+                UserDefaults.standard.set(lists.count, forKey: chunkCountKey(category))
+                completion(all)
+            } else {
+                completion(nil)
+            }
         }
     }
 }
