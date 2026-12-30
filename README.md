@@ -161,7 +161,7 @@ PerchBrowser/
 
 - **Bloqueo de anuncios, rastreadores y avisos de cookies**: ajustes ▸ Privacidad. Las listas EasyList van incluidas en la app y se convierten a reglas de WebKit al abrir. Los cambios afectan a las páginas que se carguen a partir de ahora.
 - **Actualizar listas (opcional, desactivado por defecto)**: ajustes ▸ Filter lists. Si lo activas, PerchBrowser descarga las listas activas de easylist.to y secure.fanboy.co.nz como mucho una vez por semana (al abrir) y al pulsar «Update now». Esos servidores ven tu IP; no se envían cookies ni datos de navegación. Una descarga solo sustituye a la incluida si es una lista de filtros válida. Al desactivarlo se vuelve a las listas incluidas y se borran las descargas.
-- **Rechazo automático de cookies**: ajustes ▸ Privacidad. Pulsa «Rechazar todo» en avisos de cookies de OneTrust, Cookiebot, Didomi y otros que muestren ese botón. Se aplica a las páginas que se carguen a partir de ahora.
+- **Rechazo automático de cookies**: ajustes ▸ Privacidad. Pulsa «Rechazar todo» en avisos de cookies de OneTrust, Cookiebot, Didomi, Usercentrics (dentro de su shadow DOM abierto) y otros que muestren ese botón, incluidos los de Quantcast («Disagree») y TrustArc («Continue without accepting»). Se aplica a las páginas que se carguen a partir de ahora.
 - **Bloqueo por sitio**: en el menú ••• ▸ «Turn Off Blocking for <sitio>» (o «Turn On…» para reactivarlo). Se recuerda y vale también para sus subdominios; la página se recarga.
 - **Solo HTTPS**: `http://` se sube a `https://`. Si HTTPS falla, se muestra una advertencia con **Continuar con HTTP** (válido hasta cerrar la app). `localhost` y las IP no se suben.
 
@@ -202,7 +202,7 @@ PerchBrowser/
 - El popover no se puede redimensionar (limitación de macOS); para eso existe el modo flotante.
 - Sin favicons, marcadores ni extensiones todavía. El historial aún no es por perfil.
 - No hay contador de elementos bloqueados ni lista de lo bloqueado: WebKit no ofrece esos datos, así que no se muestra.
-- El rechazo automático no llega a los avisos dentro de shadow DOM ni a los iframes de otro dominio.
+- El rechazo automático no llega a los avisos dentro de shadow DOM cerrado ni a los iframes de otro dominio.
 - Las listas vienen incluidas; la actualización es opcional y no se verifica con firma, solo con formato y tamaño; las reglas que WebKit no puede expresar
   exactamente (scripts de EasyList, `$popup`, `:has-text`…) se omiten, así que bloquean un poco menos.
 - El `.xcodeproj` se escribió a mano. Si Xcode se queja de algo del proyecto, usa `File ▸ New ▸ Project` y
