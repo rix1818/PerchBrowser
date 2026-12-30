@@ -268,4 +268,46 @@ final class ProfileTabTests: XCTestCase {
         let defaultWeb = WebViewFactory.makeWebView(profileID: ProfileStore.defaultID)
         XCTAssertFalse(defaultWeb.isPrivateSession)
     }
+
+    func testInitReportsOpenTabCountsAtLaunch() {
+        let work = makeSharedProfile("Work")
+        Settings.shared.savedTabs = [
+            SavedTab(url: "https://a.test/", title: "A", profile: work.id.uuidString),
+            SavedTab(url: "https://b.test/", title: "B", profile: nil),
+        ]
+        Settings.shared.savedSelectedIndex = 0
+
+        _ = TabManager()
+        XCTAssertEqual(ProfileStore.shared.openTabCounts[work.id], 1)
+        XCTAssertEqual(ProfileStore.shared.openTabCounts[ProfileStore.defaultID], 1)
+    }
+
+    func testLegacyMigrationRespectsMaxTabs() {
+        Settings.shared.savedTabs = (0..<Config.maxTabs).map {
+            SavedTab(url: "https://t\($0).test/", title: "T\($0)")
+        }
+        Settings.shared.savedSelectedIndex = 0
+        UserDefaults.standard.set(true, forKey: Settings.Key.legacyPrivateMode)
+
+        let manager = TabManager()
+        XCTAssertEqual(manager.tabs.count, Config.maxTabs)
+        XCTAssertNil(UserDefaults.standard.object(forKey: Settings.Key.legacyPrivateMode))
+    }
+
+    func testDeletingProfileBeforeFirstOpenDoesNotMaterializeWebView() {
+        let work = makeSharedProfile("Work")
+        Settings.shared.savedTabs = [
+            SavedTab(url: "https://a.test/", title: "A", profile: work.id.uuidString),
+        ]
+        Settings.shared.savedSelectedIndex = 0
+
+        let manager = TabManager()
+        XCTAssertEqual(manager.liveWebViewCount, 0)
+
+        addedProfiles.removeAll { $0 == work.id }
+        ProfileStore.shared.remove(work.id)
+
+        XCTAssertEqual(manager.liveWebViewCount, 0, "deleting a profile while hidden must not spawn a WKWebView")
+        XCTAssertFalse(manager.tabs.contains { $0.profileID == work.id })
+    }
 }

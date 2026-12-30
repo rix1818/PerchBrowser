@@ -85,7 +85,7 @@ final class ProfileStore {
     /// Deletes a named profile and its stored data. Tabs that use it close first (see `willRemove`).
     func remove(_ id: UUID) {
         guard let index = named.firstIndex(where: { $0.id == id }) else { return }
-        NotificationCenter.default.post(name: Self.willRemove, object: nil, userInfo: ["id": id])
+        NotificationCenter.default.post(name: Self.willRemove, object: self, userInfo: ["id": id])
         named.remove(at: index)
         namedStores[id] = nil
         save()

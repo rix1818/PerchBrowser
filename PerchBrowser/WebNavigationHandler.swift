@@ -85,6 +85,14 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
 
     private func isPopup(_ webView: WKWebView) -> Bool { popups.contains { $0.webView === webView } }
 
+    /// Closes every open popup whose web view matches `predicate`. Used when a private session ends or a named
+    /// profile is deleted, so popups do not outlive the data store they inherited from their opener.
+    func closePopups(where predicate: (WKWebView) -> Bool) {
+        for popup in popups where predicate(popup.webView) {
+            popup.close()
+        }
+    }
+
     /// Dialogs and file panels may only appear for the page on screen or for a popup the user is looking at.
     private func canShowUI(for webView: WKWebView) -> Bool { isForeground(webView) || isPopup(webView) }
 

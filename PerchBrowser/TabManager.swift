@@ -70,10 +70,11 @@ final class TabManager {
     init() {
         restoreFromSettings()
         // Phase 5 retired the app-wide Private Mode switch. If it was on, open a private tab for the user.
-        if Settings.shared.consumeLegacyPrivateMode() {
+        if Settings.shared.consumeLegacyPrivateMode(), canAddTab {
             tabs.append(Tab(profileID: ProfileStore.privateID))
             selectedIndex = tabs.count - 1
         }
+        ProfileStore.shared.noteOpenTabs(tabs.map(\.profileID))
         navigationHandler.isForeground = { [weak self] webView in self?.foreground?.webView === webView }
         navigationHandler.onBackgroundProcessTerminated = { [weak self] webView in
             self?.releaseTerminatedBackground(webView)
@@ -84,7 +85,8 @@ final class TabManager {
             self?.reinstallBlocklists()
         }
         // Deleting a named profile closes its tabs first. Delivered synchronously, so this runs before its data is removed.
-        profileRemovalObserver = NotificationCenter.default.addObserver(forName: ProfileStore.willRemove, object: nil,
+        profileRemovalObserver = NotificationCenter.default.addObserver(forName: ProfileStore.willRemove,
+                                                                        object: ProfileStore.shared,
                                                                         queue: nil) { [weak self] note in
             guard let id = note.userInfo?["id"] as? UUID else { return }
             self?.closeTabs(withProfile: id)
@@ -384,7 +386,9 @@ final class TabManager {
 
     /// Closes every tab in `profileID`. Used when a named profile is deleted.
     func closeTabs(withProfile profileID: UUID) {
+        navigationHandler.closePopups { $0.configuration.websiteDataStore.identifier == profileID }
         guard tabs.contains(where: { $0.profileID == profileID }) else { return }
+        let hadForeground = foreground != nil
         let selectedID = selectedTab.id
         if selectedTab.profileID == profileID { suspendForeground(discard: true) }
         for tab in tabs where tab.profileID == profileID {
@@ -399,7 +403,7 @@ final class TabManager {
             selectedIndex = min(selectedIndex, tabs.count - 1)
             isIdleSuspended = false
         }
-        if foreground == nil && !isIdleSuspended { materialize(selectedTab) }
+        if hadForeground && foreground == nil && !isIdleSuspended { materialize(selectedTab) }
         endPrivateSessionIfUnused()
         changed()
     }
@@ -407,6 +411,7 @@ final class TabManager {
     /// Ends the private session once no private tab is left: its data is erased and its exceptions are dropped.
     private func endPrivateSessionIfUnused() {
         guard !tabs.contains(where: \.isPrivate) else { return }
+        navigationHandler.closePopups { $0.isPrivateSession }
         ProfileStore.shared.endPrivateSession()
     }
 
