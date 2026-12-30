@@ -7,6 +7,7 @@ protocol BrowserHost: AnyObject {
     var isFloating: Bool { get }
     var isHotKeyRegistered: Bool { get }
     func showSettings()
+    func showHistory()
     func tearOff()
     func dock()
     func settingsDidChange()
@@ -714,6 +715,14 @@ final class BrowserContentViewController: NSViewController {
         }
         menu.addItem(.separator())
 
+        let history = NSMenuItem(title: "History…", action: #selector(openHistory), keyEquivalent: "")
+        history.target = self
+        menu.addItem(history)
+        let clear = NSMenuItem(title: "Clear History…", action: #selector(clearHistory), keyEquivalent: "")
+        clear.target = self
+        menu.addItem(clear)
+        menu.addItem(.separator())
+
         let settings = NSMenuItem(title: "Settings…", action: #selector(openSettings), keyEquivalent: "")
         settings.target = self
         menu.addItem(settings)
@@ -850,6 +859,27 @@ final class BrowserContentViewController: NSViewController {
     }
 
     @objc private func openSettings() { host?.showSettings() }
+
+    @objc private func openHistory() { host?.showHistory() }
+
+    /// Opens a page picked from the History window in a new tab.
+    func openInNewTab(_ url: URL) {
+        if tabManager.newTab(url: url) { refreshChromeContents() } else { NSSound.beep() }
+    }
+
+    @objc private func clearHistory() {
+        let alert = NSAlert()
+        alert.messageText = "Clear all browsing history?"
+        alert.informativeText = "This removes every recorded visit. It cannot be undone."
+        alert.addButton(withTitle: "Clear History")
+        alert.addButton(withTitle: "Cancel")
+        host?.modalWillBegin()
+        let response = alert.runModal()
+        host?.modalDidEnd()
+        if response == .alertFirstButtonReturn {
+            HistoryStore.shared.clear()
+        }
+    }
 
     @objc private func showAbout() {
         let alert = NSAlert()

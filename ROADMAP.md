@@ -56,9 +56,11 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
 - [x] Attribution and license notices for the lists (GPLv3 / CC BY-SA): `PerchBrowser/Blocklists/NOTICE.txt`.
 
 ### Phase 3: History and navigation (v1.5)
-- [ ] Local history in SQLite with full-text search (FTS5), using the system `libsqlite3` with no extra
-      dependency. Never recorded in private tabs. Stored per profile from the start.
-- [ ] Clear history, and a retention setting: 30 days, 90 days, forever, or no history.
+- [x] Local history in SQLite with full-text search (FTS5), using the system `libsqlite3` with no extra
+      dependency (`HistoryStore.swift`). Never recorded in Private Mode, the HTTPS warning page, or popups.
+      Not yet per profile: one store for now, moved under the profile in Phase 5.
+- [x] Clear history (••• menu, with confirmation), and a retention setting: 30 days (default is 90), 90 days, forever,
+      or no history. "No history" also deletes what is stored.
 - [ ] Favorites list (in the menu and in address bar suggestions).
 - [ ] Address bar suggestions from open tabs, history and favorites.
 - [ ] ⌘K quick switcher with fuzzy search over tabs, history and favorites.

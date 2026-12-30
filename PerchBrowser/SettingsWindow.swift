@@ -41,6 +41,7 @@ struct SettingsView: View {
     @AppStorage(Settings.Key.httpsOnly) private var httpsOnly = true
     @AppStorage(Settings.Key.autoRejectCookies) private var autoRejectCookies = true
     @AppStorage(Settings.Key.autoUpdateLists) private var autoUpdateLists = false
+    @AppStorage(Settings.Key.historyRetention) private var historyRetention = HistoryRetention.ninetyDays.rawValue
 
     @State private var lastSample: UInt64?
     @State private var lastDelta: String?
@@ -70,6 +71,17 @@ struct SettingsView: View {
                 Toggle("Hide cookie banners", isOn: $hideCookieBanners)
                 Toggle("HTTPS-only", isOn: $httpsOnly)
                 Toggle("Reject cookies automatically", isOn: $autoRejectCookies)
+                Picker("Keep browsing history", selection: $historyRetention) {
+                    ForEach(HistoryRetention.allCases) { option in
+                        Text(option.title).tag(option.rawValue)
+                    }
+                }
+                .onChange(of: historyRetention) { _, value in
+                    HistoryStore.shared.applyRetention(HistoryRetention(rawValue: value) ?? .ninetyDays)
+                }
+                Text("History stays on this Mac and is never recorded in Private Mode. Choosing \"No history\" "
+                     + "deletes what is stored. Clear it at any time from the ••• menu.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Text("Clicks \"Reject all\" on cookie banners that offer it. Applies to pages loaded from now on. "
                      + "Per-site blocking: use the ••• menu on the site.")
                     .font(.caption).foregroundStyle(.secondary)

@@ -193,6 +193,11 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+        // A visit is recorded only for a page that really loaded: not for the HTTPS warning page (which carries
+        // the original http URL) and not for popups.
+        if warningTargets[ObjectIdentifier(webView)] == nil, !isPopup(webView), let url = webView.url {
+            HistoryStore.shared.recordVisit(url: url, title: webView.title ?? "")
+        }
         warningBaseURL = nil
         if let url = webView.url {
             pendingUpgrades[url.absoluteString] = nil
