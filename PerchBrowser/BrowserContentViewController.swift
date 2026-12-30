@@ -862,6 +862,18 @@ final class BrowserContentViewController: NSViewController {
 
     @objc private func openHistory() { host?.showHistory() }
 
+    /// The open tabs as quick-switcher rows, in tab-strip order.
+    func openTabItems() -> [QuickSwitcherItem] {
+        tabManager.tabs.enumerated().map { index, tab in
+            QuickSwitcherItem(id: "tab-\(tab.id)", target: .tab(index), title: tab.displayTitle,
+                              subtitle: tab.url?.absoluteString ?? "", isOpenTab: true)
+        }
+    }
+
+    func selectTab(at index: Int) {
+        tabManager.select(index)
+    }
+
     /// Opens a page picked from the History window in a new tab.
     func openInNewTab(_ url: URL) {
         if tabManager.newTab(url: url) { refreshChromeContents() } else { NSSound.beep() }
