@@ -44,9 +44,9 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
       visible "Reject all" button inside a consent-like container. Still open: Quantcast, TrustArc and Usercentrics
       (Usercentrics uses shadow DOM, which the script cannot reach), and checking each one on a live site.
 - [x] Per site: turn blocking off for a site (remembered, applies to its subdomains), from the ••• menu.
-- [ ] Per site: a count of blocked items in the toolbar, and a list of what was blocked on the page. Not possible
-      with WebKit content blockers: WebKit exposes no statistics and page scripts cannot see blocked requests.
-      Open question: drop it, or show an estimate.
+- [-] Per site: a count of blocked items in the toolbar, and a list of what was blocked on the page. Dropped: WebKit
+      content blockers expose no statistics and page scripts cannot see blocked requests. An estimate from the page's
+      markup was considered and rejected (approximate, and it needs a URL index in memory).
 - [x] HTTPS-only mode: upgrade `http://` to HTTPS; if HTTPS fails, show a warning page with **Continue with HTTP**.
       `localhost` and IP addresses are exempt. The Continue choice lasts until the app quits.
 - [x] Attribution and license notices for the lists (GPLv3 / CC BY-SA): `PerchBrowser/Blocklists/NOTICE.txt`.

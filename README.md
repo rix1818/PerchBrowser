@@ -175,7 +175,7 @@ PerchBrowser/
 
 - El popover no se puede redimensionar (limitación de macOS); para eso existe el modo flotante.
 - Sin favicons, historial/marcadores ni extensiones todavía.
-- No hay contador de elementos bloqueados ni lista de lo bloqueado: WebKit no ofrece esos datos.
+- No hay contador de elementos bloqueados ni lista de lo bloqueado: WebKit no ofrece esos datos, así que no se muestra.
 - El rechazo automático no llega a los avisos dentro de shadow DOM ni a los iframes de otro dominio.
 - Las listas de bloqueo vienen incluidas y no se actualizan solas; las reglas que WebKit no puede expresar
   exactamente (scripts de EasyList, `$popup`, `:has-text`…) se omiten, así que bloquean un poco menos.
