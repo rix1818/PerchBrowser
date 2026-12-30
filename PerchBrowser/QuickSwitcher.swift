@@ -71,6 +71,8 @@ enum QuickSwitcherSearch {
 /// database.
 struct QuickSwitcherView: View {
     let tabs: [QuickSwitcherItem]
+    /// False while the selected tab is private: history is not searched or shown then.
+    let includeHistory: Bool
     let onPick: (QuickSwitcherItem) -> Void
     let onDismiss: () -> Void
 
@@ -160,7 +162,7 @@ struct QuickSwitcherView: View {
     }
 
     private func loadPages() {
-        guard !Settings.shared.privateMode else { return }
+        guard includeHistory else { return }
         HistoryStore.shared.search("", limit: 500) { entries in
             pages = QuickSwitcherItem.pages(from: entries)
             selection = selection ?? results.first?.id
@@ -185,11 +187,12 @@ struct QuickSwitcherView: View {
 final class QuickSwitcherController: NSObject, NSWindowDelegate {
     private var panel: NSPanel?
 
-    func show(tabs: [QuickSwitcherItem], onPick: @escaping (QuickSwitcherItem) -> Void) {
+    func show(tabs: [QuickSwitcherItem], includeHistory: Bool, onPick: @escaping (QuickSwitcherItem) -> Void) {
         close()
 
         let view = QuickSwitcherView(
             tabs: tabs,
+            includeHistory: includeHistory,
             onPick: { [weak self] item in
                 self?.close()
                 onPick(item)

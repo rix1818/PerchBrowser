@@ -79,7 +79,7 @@ struct SettingsView: View {
                 .onChange(of: historyRetention) { _, value in
                     HistoryStore.shared.applyRetention(HistoryRetention(rawValue: value) ?? .ninetyDays)
                 }
-                Text("History stays on this Mac and is never recorded in Private Mode. Choosing \"No history\" "
+                Text("History stays on this Mac and is never recorded in a private tab. Choosing \"No history\" "
                      + "deletes what is stored. Clear it at any time from the ••• menu.")
                     .font(.caption).foregroundStyle(.secondary)
                 Text("Clicks \"Reject all\" on cookie banners that offer it. Applies to pages loaded from now on. "
@@ -88,6 +88,8 @@ struct SettingsView: View {
                 Text("HTTPS-only upgrades http:// pages and shows a warning instead of loading them unencrypted.")
                     .font(.caption).foregroundStyle(.secondary)
             }
+
+            ProfilesSection()
 
             Section("Filter lists") {
                 Toggle("Update filter lists from their sites", isOn: $autoUpdateLists)
@@ -130,7 +132,7 @@ struct SettingsView: View {
 
             Section("Costs at a glance") {
                 costRow("Background tab (kept running)", "one web process, about 10–30 MB or more")
-                costRow("Extra profile in use (planned)", "one networking process, about 10–30 MB")
+                costRow("Extra profile in use", "one networking process, about 10–30 MB")
                 costRow("Find in page, page zoom, PDF, Web Inspector", "none while idle")
             }
         }
@@ -179,5 +181,120 @@ struct SettingsView: View {
         }
         let change = (Double(current) - Double(previous)) / 1_048_576.0
         lastDelta = String(format: "%+.1f MB since the last measurement", change)
+    }
+}
+
+/// Profiles: Default and Private are fixed, named profiles can be renamed or deleted, up to `ProfileStore.maxNamed`.
+/// Each row shows how many tabs use it now, and what that costs in memory.
+private struct ProfilesSection: View {
+    @State private var profiles: [Profile] = []
+    @State private var counts: [UUID: Int] = [:]
+    @State private var newName = ""
+    @State private var message: String?
+    @State private var pendingDelete: Profile?
+
+    var body: some View {
+        Section("Profiles") {
+            LabeledContent(ProfileStore.defaultName, value: tabsText(ProfileStore.defaultID, memory: false))
+            ForEach(profiles) { profile in
+                ProfileRow(profile: profile, tabsText: tabsText(profile.id, memory: true)) { name in
+                    let renamed = ProfileStore.shared.rename(profile.id, to: name)
+                    if !renamed { message = "That name is empty, too long, or already used." }
+                    return renamed
+                } onDelete: {
+                    pendingDelete = profile
+                }
+            }
+            LabeledContent(ProfileStore.privateName, value: tabsText(ProfileStore.privateID, memory: true))
+
+            if profiles.count < ProfileStore.maxNamed {
+                HStack {
+                    TextField("New profile name", text: $newName)
+                        .onSubmit(add)
+                    Button("Add", action: add)
+                        .disabled(ProfileStore.validName(newName) == nil)
+                }
+            } else {
+                Text("You can have up to \(ProfileStore.maxNamed) named profiles. Delete one to add another.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let message {
+                Text(message).font(.callout).foregroundStyle(.secondary)
+            }
+            Text("Each profile has its own cookies, logins and site data. A profile with open tabs runs its own "
+                 + "WebKit networking process, about 10–30 MB (estimate). A profile without open tabs uses no memory, "
+                 + "and its data stays on disk. Private tabs keep nothing: their data is erased when the last one "
+                 + "closes. Default is the browser's original store, so existing logins stay.")
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .onAppear(perform: reload)
+        .onReceive(NotificationCenter.default.publisher(for: ProfileStore.didChange)) { _ in reload() }
+        .confirmationDialog(
+            "Delete this profile?",
+            isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+            presenting: pendingDelete
+        ) { profile in
+            Button("Delete \"\(profile.name)\"", role: .destructive) {
+                ProfileStore.shared.remove(profile.id)
+                message = nil
+                reload()
+            }
+        } message: { profile in
+            let open = counts[profile.id] ?? 0
+            Text(open > 0
+                 ? "Its cookies, logins and site data are erased. The \(open) open tab\(open == 1 ? "" : "s") in it will close."
+                 : "Its cookies, logins and site data are erased.")
+        }
+    }
+
+    private func reload() {
+        profiles = ProfileStore.shared.named
+        counts = ProfileStore.shared.openTabCounts
+    }
+
+    private func add() {
+        guard ProfileStore.validName(newName) != nil else { return }
+        if ProfileStore.shared.add(name: newName) != nil {
+            newName = ""
+            message = nil
+        } else if ProfileStore.shared.named.count >= ProfileStore.maxNamed {
+            message = "You already have \(ProfileStore.maxNamed) named profiles. Delete one first."
+        } else {
+            message = "That name is already used. Default and Private are reserved."
+        }
+        reload()
+    }
+
+    /// "2 tabs open · about 10–30 MB" for a profile in use, "Not in use" otherwise. The memory figure is an estimate.
+    private func tabsText(_ id: UUID, memory: Bool) -> String {
+        let open = counts[id] ?? 0
+        if open == 0 { return memory ? "Not in use" : "No tabs open" }
+        let tabs = "\(open) tab\(open == 1 ? "" : "s") open"
+        return memory ? "\(tabs) · about 10–30 MB" : tabs
+    }
+}
+
+/// One named profile: an editable name (Return saves; an invalid name reverts), its usage, and Delete.
+private struct ProfileRow: View {
+    let profile: Profile
+    let tabsText: String
+    let onRename: (String) -> Bool
+    let onDelete: () -> Void
+
+    @State private var draft = ""
+
+    var body: some View {
+        HStack {
+            TextField("Name", text: $draft)
+                .onSubmit {
+                    if !onRename(draft) { draft = profile.name }
+                }
+            Text(tabsText)
+                .font(.caption).foregroundStyle(.secondary)
+                .fixedSize()
+            Button("Delete", role: .destructive, action: onDelete)
+        }
+        .onAppear { draft = profile.name }
+        .onChange(of: profile.name) { _, name in draft = name }
     }
 }

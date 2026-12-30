@@ -85,6 +85,14 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
 
     private func isPopup(_ webView: WKWebView) -> Bool { popups.contains { $0.webView === webView } }
 
+    /// Closes every open popup whose web view matches `predicate`. Used when a private session ends or a named
+    /// profile is deleted, so popups do not outlive the data store they inherited from their opener.
+    func closePopups(where predicate: (WKWebView) -> Bool) {
+        for popup in popups where predicate(popup.webView) {
+            popup.close()
+        }
+    }
+
     /// Dialogs and file panels may only appear for the page on screen or for a popup the user is looking at.
     private func canShowUI(for webView: WKWebView) -> Bool { isForeground(webView) || isPopup(webView) }
 
@@ -130,7 +138,8 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
                 let lower = host.lowercased()
                 if installedHost.object(forKey: webView) as String? != lower {
                     installedHost.setObject(lower as NSString, forKey: webView)
-                    Blocklists.install(into: webView.configuration.userContentController, host: host)
+                    Blocklists.install(into: webView.configuration.userContentController, host: host,
+                                       isPrivate: webView.isPrivateSession)
                     WebViewFactory.installUserScripts(into: webView.configuration.userContentController, host: host)
                 }
             }
@@ -202,7 +211,7 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
         // A visit is recorded only for a page that really loaded: not for the HTTPS warning page (which carries
         // the original http URL) and not for popups.
         if warningTargets[ObjectIdentifier(webView)] == nil, !isPopup(webView), let url = webView.url {
-            HistoryStore.shared.recordVisit(url: url, title: webView.title ?? "")
+            HistoryStore.shared.recordVisit(url: url, title: webView.title ?? "", isPrivate: webView.isPrivateSession)
         }
         warningBaseURL = nil
         if let url = webView.url {

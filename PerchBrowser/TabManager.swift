@@ -53,6 +53,7 @@ final class TabManager {
     let navigationHandler = WebNavigationHandler()
     weak var delegate: TabManagerDelegate?
     private var blocklistsObserver: NSObjectProtocol?
+    private var profileRemovalObserver: NSObjectProtocol?
 
     private enum Persist { case now, coalesced, skip }
     private var pendingPersist: DispatchWorkItem?
@@ -68,6 +69,12 @@ final class TabManager {
     /// Restores tab METADATA only. No web view is created until the UI first asks (`ensureLive`).
     init() {
         restoreFromSettings()
+        // Phase 5 retired the app-wide Private Mode switch. If it was on, open a private tab for the user.
+        if Settings.shared.consumeLegacyPrivateMode(), canAddTab {
+            tabs.append(Tab(profileID: ProfileStore.privateID))
+            selectedIndex = tabs.count - 1
+        }
+        ProfileStore.shared.noteOpenTabs(tabs.map(\.profileID))
         navigationHandler.isForeground = { [weak self] webView in self?.foreground?.webView === webView }
         navigationHandler.onBackgroundProcessTerminated = { [weak self] webView in
             self?.releaseTerminatedBackground(webView)
@@ -77,22 +84,32 @@ final class TabManager {
                                                                     queue: .main) { [weak self] _ in
             self?.reinstallBlocklists()
         }
+        // Deleting a named profile closes its tabs first. Delivered synchronously, so this runs before its data is removed.
+        profileRemovalObserver = NotificationCenter.default.addObserver(forName: ProfileStore.willRemove,
+                                                                        object: ProfileStore.shared,
+                                                                        queue: nil) { [weak self] note in
+            guard let id = note.userInfo?["id"] as? UUID else { return }
+            self?.closeTabs(withProfile: id)
+        }
     }
 
     deinit {
         if let blocklistsObserver { NotificationCenter.default.removeObserver(blocklistsObserver) }
+        if let profileRemovalObserver { NotificationCenter.default.removeObserver(profileRemovalObserver) }
     }
 
     /// Re-applies the content-blocking rule lists and user scripts to the web views that already exist.
     /// Pages pick up the change on their next load.
     private func reinstallBlocklists() {
         if let webView = liveWebView {
-            Blocklists.install(into: webView.configuration.userContentController, host: webView.url?.host)
+            Blocklists.install(into: webView.configuration.userContentController, host: webView.url?.host,
+                               isPrivate: webView.isPrivateSession)
             WebViewFactory.installUserScripts(into: webView.configuration.userContentController,
                                               host: webView.url?.host)
         }
         background.values.forEach {
-            Blocklists.install(into: $0.webView.configuration.userContentController, host: $0.webView.url?.host)
+            Blocklists.install(into: $0.webView.configuration.userContentController, host: $0.webView.url?.host,
+                               isPrivate: $0.webView.isPrivateSession)
             WebViewFactory.installUserScripts(into: $0.webView.configuration.userContentController,
                                               host: $0.webView.url?.host)
         }
@@ -100,18 +117,22 @@ final class TabManager {
 
     private func restoreFromSettings() {
         let settings = Settings.shared
-        if settings.privateMode {
-            tabs = [Tab()]
-            selectedIndex = 0
-            return
-        }
         tabs = settings.savedTabs.prefix(Config.maxTabs).map {
-            let tab = Tab(url: $0.url.flatMap(URL.init(string:)), title: $0.title)
+            let tab = Tab(url: $0.url.flatMap(URL.init(string:)), title: $0.title,
+                          profileID: Self.profileID(fromSaved: $0.profile))
             tab.keepAlive = $0.keepAlive ?? false
             return tab
         }
         if tabs.isEmpty { tabs = [Tab()] }
         selectedIndex = min(max(0, settings.savedSelectedIndex), tabs.count - 1)
+    }
+
+    /// The profile a saved tab belongs to. A profile that no longer exists, and the private id (which is never saved),
+    /// fall back to Default.
+    private static func profileID(fromSaved saved: String?) -> UUID {
+        guard let saved, let id = UUID(uuidString: saved), id != ProfileStore.privateID,
+              ProfileStore.shared.exists(id) else { return ProfileStore.defaultID }
+        return id
     }
 
     // MARK: Live web view lifecycle
@@ -143,7 +164,7 @@ final class TabManager {
 
     /// Creates a web view for `tab` with our delegates and KVO mirroring. It is not attached anywhere yet.
     private func makeLive(for tab: Tab) -> LiveTab {
-        let webView = WebViewFactory.makeWebView()
+        let webView = WebViewFactory.makeWebView(profileID: tab.profileID)
         webView.navigationDelegate = navigationHandler
         webView.uiDelegate = navigationHandler
         let live = LiveTab(tab: tab, webView: webView)
@@ -272,12 +293,14 @@ final class TabManager {
 
     // MARK: Tab operations
 
+    /// Opens a tab. Without `profileID` it joins the profile of the tab it is opened from.
     @discardableResult
-    func newTab(url: URL? = nil) -> Bool {
+    func newTab(url: URL? = nil, profileID: UUID? = nil) -> Bool {
         guard canAddTab else { return false }
+        let profile = profileID ?? selectedTab.profileID
         suspendForeground(discard: false)
         isIdleSuspended = false
-        tabs.append(Tab(url: url))
+        tabs.append(Tab(url: url, profileID: profile))
         selectedIndex = tabs.count - 1
         materialize(selectedTab)
         changed()
@@ -317,6 +340,7 @@ final class TabManager {
             selectedIndex -= 1
         }
         if wasSelected && !isIdleSuspended { materialize(selectedTab) }
+        endPrivateSessionIfUnused()
         changed()
     }
 
@@ -334,20 +358,61 @@ final class TabManager {
         ensureLive()
     }
 
-    // MARK: Private mode
+    // MARK: Profiles
 
-    /// Switching modes swaps the data store: it starts a FRESH session instead of migrating state.
-    func setPrivateMode(_ on: Bool) {
-        flushPendingPersist()
-        suspendForeground(discard: true)
-        releaseAllBackground(captureState: false)
-        Settings.shared.privateMode = on
-        if !on { Settings.shared.clearPrivateBlockingOffHosts() }
-        WebViewFactory.privateModeDidChange()
-        isIdleSuspended = false
-        restoreFromSettings()
-        materialize(selectedTab)
+    /// Moves the tab at `index` into `profileID`. Its web view is recreated, because a web view keeps its data store
+    /// for life. The tab reloads its current address with a fresh back/forward history.
+    func setProfile(_ profileID: UUID, at index: Int) {
+        guard tabs.indices.contains(index), ProfileStore.shared.exists(profileID) else { return }
+        let tab = tabs[index]
+        guard tab.profileID != profileID else { return }
+
+        let onScreen = index == selectedIndex && foreground != nil
+        if onScreen {
+            suspendForeground(discard: true) // keeps the current address in `tab.url`
+        } else if let parked = background.removeValue(forKey: tab.id) {
+            destroy(parked, captureState: false)
+        }
+        tab.profileID = profileID
+        tab.interactionState = nil
+        if onScreen {
+            materialize(selectedTab)
+        } else if tab.keepAlive && index != selectedIndex {
+            startInBackground(tab)
+        }
+        endPrivateSessionIfUnused()
         changed()
+    }
+
+    /// Closes every tab in `profileID`. Used when a named profile is deleted.
+    func closeTabs(withProfile profileID: UUID) {
+        navigationHandler.closePopups { $0.configuration.websiteDataStore.identifier == profileID }
+        guard tabs.contains(where: { $0.profileID == profileID }) else { return }
+        let hadForeground = foreground != nil
+        let selectedID = selectedTab.id
+        if selectedTab.profileID == profileID { suspendForeground(discard: true) }
+        for tab in tabs where tab.profileID == profileID {
+            if let parked = background.removeValue(forKey: tab.id) { destroy(parked, captureState: false) }
+        }
+        tabs.removeAll { $0.profileID == profileID }
+        if tabs.isEmpty { tabs = [Tab()] }
+
+        if let kept = tabs.firstIndex(where: { $0.id == selectedID }) {
+            selectedIndex = kept
+        } else {
+            selectedIndex = min(selectedIndex, tabs.count - 1)
+            isIdleSuspended = false
+        }
+        if hadForeground && foreground == nil && !isIdleSuspended { materialize(selectedTab) }
+        endPrivateSessionIfUnused()
+        changed()
+    }
+
+    /// Ends the private session once no private tab is left: its data is erased and its exceptions are dropped.
+    private func endPrivateSessionIfUnused() {
+        guard !tabs.contains(where: \.isPrivate) else { return }
+        navigationHandler.closePopups { $0.isPrivateSession }
+        ProfileStore.shared.endPrivateSession()
     }
 
     // MARK: Observation (5 tiny KVO tokens per live web view)
@@ -384,6 +449,7 @@ final class TabManager {
         case .coalesced: schedulePersist()
         case .skip: break
         }
+        ProfileStore.shared.noteOpenTabs(tabs.map(\.profileID))
         delegate?.tabManagerDidChange(self)
     }
 
@@ -402,13 +468,15 @@ final class TabManager {
         persistTabs()
     }
 
-    /// Never writes tab data while private. The persistent tab list is kept intact for when the user leaves private mode.
+    /// Saves every tab except private ones: a private tab must not survive a restart.
     private func persistTabs() {
         let settings = Settings.shared
-        guard !settings.privateMode else { return }
-        settings.savedTabs = tabs.map {
-            SavedTab(url: $0.url?.absoluteString, title: $0.title, keepAlive: $0.keepAlive ? true : nil)
+        let persisted = tabs.filter { !$0.isPrivate }
+        settings.savedTabs = persisted.map {
+            SavedTab(url: $0.url?.absoluteString, title: $0.title, keepAlive: $0.keepAlive ? true : nil,
+                     profile: $0.profileID == ProfileStore.defaultID ? nil : $0.profileID.uuidString)
         }
-        settings.savedSelectedIndex = selectedIndex
+        settings.savedSelectedIndex = persisted.firstIndex { $0 === selectedTab }
+            ?? max(0, min(selectedIndex, persisted.count - 1))
     }
 }

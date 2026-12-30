@@ -78,6 +78,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             browser.addItem(item)
         }
         add("New Tab", #selector(BrowserModeCoordinator.newTab(_:)), "t")
+        add("New Private Tab", #selector(BrowserModeCoordinator.newPrivateTab(_:)), "n", [.command, .shift])
         add("Close Tab", #selector(BrowserModeCoordinator.closeTab(_:)), "w")
         add("Next Tab", #selector(BrowserModeCoordinator.nextTab(_:)), "]", [.command, .shift])
         add("Previous Tab", #selector(BrowserModeCoordinator.previousTab(_:)), "[", [.command, .shift])

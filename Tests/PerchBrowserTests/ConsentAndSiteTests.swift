@@ -157,39 +157,34 @@ final class PerSiteBlockingTests: XCTestCase {
 
     func testBlockingOffCoversTheSiteAndItsSubdomains() {
         let host = "perch-\(UUID().uuidString.prefix(8).lowercased()).example"
-        addTeardownBlock { Settings.shared.setBlockingOff(false, forHost: host) }
+        addTeardownBlock { Settings.shared.setBlockingOff(false, forHost: host, isPrivate: false) }
 
-        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: host))
-        Settings.shared.setBlockingOff(true, forHost: host)
-        XCTAssertTrue(Settings.shared.isBlockingOff(forHost: host))
-        XCTAssertTrue(Settings.shared.isBlockingOff(forHost: "news.\(host)"))
-        XCTAssertEqual(Settings.shared.blockingOffMatch(forHost: "news.\(host)"), host)
-        XCTAssertTrue(Settings.shared.isBlockingOff(forHost: host.uppercased()))
-        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: "x" + host))
-        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: host + ".evil.test"))
-        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: nil))
+        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: host, isPrivate: false))
+        Settings.shared.setBlockingOff(true, forHost: host, isPrivate: false)
+        XCTAssertTrue(Settings.shared.isBlockingOff(forHost: host, isPrivate: false))
+        XCTAssertTrue(Settings.shared.isBlockingOff(forHost: "news.\(host)", isPrivate: false))
+        XCTAssertEqual(Settings.shared.blockingOffMatch(forHost: "news.\(host)", isPrivate: false), host)
+        XCTAssertTrue(Settings.shared.isBlockingOff(forHost: host.uppercased(), isPrivate: false))
+        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: "x" + host, isPrivate: false))
+        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: host + ".evil.test", isPrivate: false))
+        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: nil, isPrivate: false))
 
         // Turning blocking back on from a subdomain clears the parent domain exemption.
-        Settings.shared.setBlockingOff(false, forHost: "news.\(host)")
-        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: host))
-        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: "news.\(host)"))
+        Settings.shared.setBlockingOff(false, forHost: "news.\(host)", isPrivate: false)
+        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: host, isPrivate: false))
+        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: "news.\(host)", isPrivate: false))
     }
 
     func testPrivateModeBlockingOffIsSessionOnly() {
         let host = "perch-priv-\(UUID().uuidString.prefix(8).lowercased()).example"
-        let priorPrivate = Settings.shared.privateMode
-        addTeardownBlock {
-            Settings.shared.clearPrivateBlockingOffHosts()
-            Settings.shared.privateMode = priorPrivate
-        }
+        addTeardownBlock { Settings.shared.clearPrivateSessionExemptions() }
 
-        Settings.shared.privateMode = true
-        Settings.shared.setBlockingOff(true, forHost: host)
-        XCTAssertTrue(Settings.shared.isBlockingOff(forHost: host))
+        Settings.shared.setBlockingOff(true, forHost: host, isPrivate: true)
+        XCTAssertTrue(Settings.shared.isBlockingOff(forHost: host, isPrivate: true))
         XCTAssertFalse(Settings.shared.blockingOffHosts.contains(host))
 
-        Settings.shared.clearPrivateBlockingOffHosts()
-        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: host))
+        Settings.shared.clearPrivateSessionExemptions()
+        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: host, isPrivate: true))
     }
 
     func testInstallUserScriptsFollowsAutoRejectSetting() {
@@ -215,12 +210,12 @@ final class PerSiteBlockingTests: XCTestCase {
         let host = "perch-\(UUID().uuidString.prefix(8).lowercased()).example"
         addTeardownBlock {
             Blocklists.compiled[.ads] = nil
-            Settings.shared.setBlockingOff(false, forHost: host)
+            Settings.shared.setBlockingOff(false, forHost: host, isPrivate: false)
         }
 
-        XCTAssertEqual(Blocklists.ruleLists(forHost: "news.test").count, 1)
-        Settings.shared.setBlockingOff(true, forHost: host)
-        XCTAssertEqual(Blocklists.ruleLists(forHost: host).count, 0)
-        XCTAssertEqual(Blocklists.ruleLists(forHost: "news.test").count, 1)
+        XCTAssertEqual(Blocklists.ruleLists(forHost: "news.test", isPrivate: false).count, 1)
+        Settings.shared.setBlockingOff(true, forHost: host, isPrivate: false)
+        XCTAssertEqual(Blocklists.ruleLists(forHost: host, isPrivate: false).count, 0)
+        XCTAssertEqual(Blocklists.ruleLists(forHost: "news.test", isPrivate: false).count, 1)
     }
 }

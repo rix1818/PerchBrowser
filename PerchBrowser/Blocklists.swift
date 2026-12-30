@@ -103,17 +103,17 @@ enum Blocklists {
     }
 
     /// Makes `controller` apply the rules for a page on `host`, replacing whatever it had before.
-    static func install(into controller: WKUserContentController, host: String?) {
+    static func install(into controller: WKUserContentController, host: String?, isPrivate: Bool) {
         controller.removeAllContentRuleLists()
-        for list in ruleLists(forHost: host) {
+        for list in ruleLists(forHost: host, isPrivate: isPrivate) {
             controller.add(list)
         }
     }
 
     /// The compiled lists that apply to a page on `host`: the enabled categories, or none when the user turned
     /// blocking off for that site.
-    static func ruleLists(forHost host: String?) -> [WKContentRuleList] {
-        guard !Settings.shared.isBlockingOff(forHost: host) else { return [] }
+    static func ruleLists(forHost host: String?, isPrivate: Bool) -> [WKContentRuleList] {
+        guard !Settings.shared.isBlockingOff(forHost: host, isPrivate: isPrivate) else { return [] }
         return Category.allCases.filter(\.isEnabled).flatMap { compiled[$0] ?? [] }
     }
 

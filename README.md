@@ -55,11 +55,12 @@ Uso:
 | `⌘⌥B` (global) | Muestra/oculta el navegador y enfoca la barra de direcciones |
 | Cursor en el borde superior (~0.45 s) | Aparece la barra de navegación + pestañas |
 | `⌘L` / `⌘T` / `⌘W` | Dirección / nueva pestaña / cerrar pestaña |
+| `⌘⇧N` | Nueva pestaña privada |
 | `⌘⇧]` `⌘⇧[` o `⌃Tab` | Siguiente / anterior pestaña |
 | `⌘[` `⌘]` `⌘R` | Atrás / adelante / recargar |
 | `⌘⇧D` | Tear-off / re-dock |
 | Botón de pin | Tear-off + siempre encima (o alterna siempre-encima si ya es flotante) |
-| Botón de ojo | Sesión privada (`WKWebsiteDataStore.nonPersistent()`) |
+| Botón de perfil | Perfil de la pestaña: Default, perfiles con nombre o Private (ver *Perfiles*) |
 | Botón `•••` | Ajustes de la ventana flotante, buscador, memoria, salir |
 
 Valores por defecto (en `Settings.swift`): siempre encima **off**, recordar tamaño/posición **on**, snap **off**,
@@ -110,7 +111,8 @@ PerchBrowser/
   ABPConverter.swift               convierte listas estilo Adblock Plus a reglas de WebKit (sin red)
   BlocklistUpdater.swift           descarga opcional de las listas (desactivada por defecto)
   Blocklists/                      listas EasyList incluidas + NOTICE.txt (licencias)
-  WebViewFactory.swift             configuración mínima, data store persistente/privado
+  Profiles.swift                   perfiles: un `WKWebsiteDataStore` por perfil, y el privado que se borra al cerrar
+  WebViewFactory.swift             configuración mínima; el data store lo elige el perfil de la pestaña
   WebNavigationHandler.swift       navegación 100 % dentro de la app, errores, descargas + notificaciones, popups de login
   AddressBarController.swift       URL vs búsqueda
   FloatingWindow.swift             NSWindow plano + redimensionado por los 4 bordes y esquinas
@@ -145,8 +147,8 @@ PerchBrowser/
   (y al salir); el marco de la ventana flotante se guarda al terminar de moverla o redimensionarla.
 - **Arranque perezoso:** al iniciar solo se restauran metadatos de pestañas; ni ventana, ni vistas de la UI, ni
   WKWebView hasta el primer clic.
-- **Compartido:** un único `WKWebsiteDataStore` (`.default()` o un único `.nonPersistent()` en modo privado, que se
-  libera al salir de él). No se usa `WKProcessPool`: desde macOS 12 está deprecado y no tiene efecto.
+- **Perfiles:** cada pestaña usa un `WKWebsiteDataStore`: `.default()` para Default, `forIdentifier:` para cada perfil
+  con nombre, y un único `.nonPersistent()` para las pestañas privadas, que se libera al cerrar la última. No se usa `WKProcessPool`: desde macOS 12 está deprecado y no tiene efecto.
 - **Configuración mínima:** sin gestos/funciones innecesarias, AirPlay desactivado. (`URLCache.shared` no se
   configura: WKWebView usa la caché del proceso de red de WebKit, no la de la app.)
 - **UI sin coste en reposo:** la barra se crea con la primera apertura, se muestra con un `DispatchWorkItem` de
@@ -167,13 +169,15 @@ PerchBrowser/
 - **Bloqueo por sitio**: en el menú ••• ▸ «Turn Off Blocking for <sitio>» (o «Turn On…» para reactivarlo). Se recuerda y vale también para sus subdominios; la página se recarga.
 - **Solo HTTPS**: `http://` se sube a `https://`. Si HTTPS falla, se muestra una advertencia con **Continuar con HTTP** (válido hasta cerrar la app). `localhost` y las IP no se suben.
 
-- **Historial**: ••• ▸ Historial… para buscar y abrir visitas en una pestaña nueva. Se guarda solo en este Mac, nunca en Private Mode, y se borra según ajustes ▸ Privacidad (30 días, 90 días, siempre o no guardar). Borrarlo: ••• ▸ Borrar historial…. Una sola base por ahora; pasará a ser por perfil en la fase 5.
+- **Historial**: ••• ▸ Historial… para buscar y abrir visitas en una pestaña nueva. Se guarda solo en este Mac, nunca en una pestaña privada, y se borra según ajustes ▸ Privacidad (30 días, 90 días, siempre o no guardar). Borrarlo: ••• ▸ Borrar historial…. Hay una sola base para todos los perfiles.
 
-- **Favoritos**: ••• ▸ Añadir a favoritos guarda la página actual; ••• ▸ Favoritos lista los guardados para abrirlos en una pestaña nueva o quitarlos. No se pueden añadir en Private Mode (los existentes sí se abren). Se guardan en este Mac, hasta 200.
+- **Favoritos**: ••• ▸ Añadir a favoritos guarda la página actual; ••• ▸ Favoritos lista los guardados para abrirlos en una pestaña nueva o quitarlos. No se pueden añadir desde una pestaña privada (los existentes sí se abren). Se guardan en este Mac, hasta 200.
 
 - **Medios al ocultar**: por defecto, el audio y el vídeo siguen reproduciéndose al ocultar la ventana. Mientras un sitio reproduce medios, no se suspende su pestaña por inactividad. ••• ▸ *Pausar medios al ocultar en <sitio>* los pausa al ocultar; la opción vuelve a dejarlos reproducirse. El modo ahorro de batería los pausa siempre. ••• ▸ *Imagen en imagen* (⌘⇧P) abre el vídeo que se reproduce en una ventana flotante.
 
 - **CSS y JavaScript por sitio**: ••• ▸ *Custom CSS & JavaScript para <sitio>…* abre un editor con dos campos. El CSS se añade al empezar a cargar la página y el JavaScript se ejecuta cuando la página ya está cargada, solo en el documento principal. Se aplica solo al host exacto (no a sus subdominios). Guardar recarga la página. El JavaScript tiene el mismo acceso que la propia página, así que solo añade código de confianza. Los datos se guardan en este Mac, también en Private Mode.
+
+- **Perfiles**: el botón de perfil de la barra (o ••• ▸ *New Tab in Profile*) elige el perfil de la pestaña. Cada perfil tiene sus propias cookies, inicios de sesión y datos del sitio. *Default* es el almacén original, así que lo que ya tenías sigue ahí. Hay hasta 5 perfiles con nombre; se renombran o borran en ajustes ▸ *Profiles*. Borrar un perfil cierra sus pestañas y elimina sus datos. Cambiar el perfil de una pestaña recarga su dirección, sin el historial de atrás/adelante. *Private* (⌘⇧N, o el menú de perfil) es una pestaña que no guarda nada: no entra en el historial, no se guarda entre reinicios y sus datos se borran al cerrar la última pestaña privada. Las excepciones por sitio de una pestaña privada solo duran esa sesión. Si tenías activado el antiguo Private Mode, la primera vez que se abre la app se abre una pestaña privada. Cada perfil con pestañas abiertas añade un proceso de red de WebKit, unos 10–30 MB (estimación); ajustes muestra el uso de cada uno.
 
 - **Modo lectura**: ••• ▸ *Reader Mode* o ⌘⇧R muestra solo el artículo de la página, con fuente serif o sans-serif y tamaño de 14 a 28 pt (A− / A+). La extracción usa Readability de Mozilla, que va incluida. El texto se limpia antes de mostrarlo (sin scripts, manejadores de eventos ni enlaces `javascript:`), y la vista no ejecuta JavaScript. Los enlaces se abren en una pestaña nueva. Esc o *Done* cierra el modo lectura. Las páginas sin artículo muestran un aviso.
 
@@ -204,7 +208,7 @@ PerchBrowser/
 ## Limitaciones conocidas
 
 - El popover no se puede redimensionar (limitación de macOS); para eso existe el modo flotante.
-- Sin favicons, marcadores ni extensiones todavía. El historial aún no es por perfil.
+- Sin favicons, marcadores ni extensiones todavía. El historial es uno solo para todos los perfiles.
 - No hay contador de elementos bloqueados ni lista de lo bloqueado: WebKit no ofrece esos datos, así que no se muestra.
 - El rechazo automático no llega a los avisos dentro de shadow DOM cerrado ni a los iframes de otro dominio.
 - Las listas vienen incluidas; la actualización es opcional y no se verifica con firma, solo con formato y tamaño; las reglas que WebKit no puede expresar

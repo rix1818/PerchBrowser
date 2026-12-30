@@ -10,25 +10,6 @@ enum WebViewFactory {
     // Note: there is intentionally NO `WKProcessPool` here. Since macOS 12 it is deprecated and has no effect
     // (WebKit already shares one set of WebContent processes), so creating one only adds a warning.
 
-    /// Non-nil only while private mode is on. Dropping the reference frees the in-memory store.
-    private static var privateStore: WKWebsiteDataStore?
-
-    /// Shared data store: the persistent default store, or ONE non-persistent store while private.
-    static var dataStore: WKWebsiteDataStore {
-        if Settings.shared.privateMode {
-            if let privateStore { return privateStore }
-            let store = WKWebsiteDataStore.nonPersistent()
-            privateStore = store
-            return store
-        }
-        return .default()
-    }
-
-    /// Call after flipping `Settings.privateMode` so the old private store (and its cookies) is released.
-    static func privateModeDidChange() {
-        if !Settings.shared.privateMode { privateStore = nil }
-    }
-
     /// Forces every `<a target>` and `<form target>` in the MAIN frame to `_self`. Belt-and-suspenders for
     /// JS-driven clicks (e.g. Google result links). Main frame only: inside an iframe `_self` would load the
     /// page into the embed. `window.open` is left alone so sign-in popups keep their `window.opener`;
@@ -179,10 +160,11 @@ enum WebViewFactory {
     }
 
     /// The ONLY place a WKWebView is created. `TabManager.materialize` is the only caller, which is how the
-    /// "exactly one live web view" invariant is enforced.
-    static func makeWebView() -> WKWebView {
+    /// "exactly one live web view" invariant is enforced. The profile decides the data store, which cannot change
+    /// after creation.
+    static func makeWebView(profileID: UUID) -> WKWebView {
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = dataStore
+        config.websiteDataStore = ProfileStore.shared.dataStore(for: profileID)
         // Render progressively: no extra buffering of the whole page in memory before first paint.
         config.suppressesIncrementalRendering = false
         config.allowsAirPlayForMediaPlayback = false
@@ -196,7 +178,7 @@ enum WebViewFactory {
 
         // Content blocking: whichever categories are enabled and already compiled (see `Blocklists`). The rules are
         // re-chosen for the page's host on each main-frame navigation (see WebNavigationHandler).
-        Blocklists.install(into: config.userContentController, host: nil)
+        Blocklists.install(into: config.userContentController, host: nil, isPrivate: profileID == ProfileStore.privateID)
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = Config.desktopUserAgent
