@@ -36,6 +36,7 @@ final class AddressSuggestionsView: NSVisualEffectView, NSTableViewDataSource, N
         table.rowHeight = Self.rowHeight
         table.intercellSpacing = NSSize(width: 0, height: 0)
         table.selectionHighlightStyle = .regular
+        table.backgroundColor = .clear
         table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
         table.refusesFirstResponder = true
         table.dataSource = self
@@ -67,11 +68,17 @@ final class AddressSuggestionsView: NSVisualEffectView, NSTableViewDataSource, N
         return items.indices.contains(row) ? items[row] : nil
     }
 
-    /// Shows the rows, or hides the list when there are none. Nothing is highlighted until the arrow keys move.
-    func show(_ rows: [QuickSwitcherItem]) {
+    /// Shows the rows, or hides the list when there are none. Nothing is highlighted until the arrow keys move, unless
+    /// `preserveSelection` is true and the previously highlighted item is still present.
+    func show(_ rows: [QuickSwitcherItem], preserveSelection: Bool = false) {
+        let previousID = preserveSelection ? selectedItem?.id : nil
         items = Array(rows.prefix(Self.maxRows))
         table.reloadData()
-        table.deselectAll(nil)
+        if let previousID, let index = items.firstIndex(where: { $0.id == previousID }) {
+            table.selectRowIndexes(IndexSet(integer: index), byExtendingSelection: false)
+        } else {
+            table.deselectAll(nil)
+        }
         isHidden = items.isEmpty
         heightConstraint?.constant = CGFloat(items.count) * Self.rowHeight
     }

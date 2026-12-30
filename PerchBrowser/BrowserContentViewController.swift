@@ -275,12 +275,13 @@ final class BrowserContentViewController: NSViewController {
         root.addSubview(titleDragHandle)
         root.addSubview(chrome)
 
-        // Added after the chrome so the list draws over the tab strip and find bar. It hangs below the address field.
+        // Added after the chrome so the list draws over the tab strip and find bar. Pinned to the root's width
+        // (matching navRow/tabStrip) so titles and URLs have room even in the popover or narrow floating window.
         let suggestions = addressBar.suggestions
         root.addSubview(suggestions)
         NSLayoutConstraint.activate([
-            suggestions.leadingAnchor.constraint(equalTo: addressBar.field.leadingAnchor),
-            suggestions.trailingAnchor.constraint(equalTo: addressBar.field.trailingAnchor),
+            suggestions.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
+            suggestions.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
             suggestions.topAnchor.constraint(equalTo: addressBar.field.bottomAnchor, constant: 4),
         ])
 
@@ -974,11 +975,11 @@ final class BrowserContentViewController: NSViewController {
         tabManager.select(index)
     }
 
-    /// Opens a suggestion from the address bar. Focus moves to the page first, which ends editing; only then do the
-    /// tab change or navigation run, so the field is not reset while it still has focus.
+    /// Opens a suggestion from the address bar. Resigning first responder ends editing even when the current tab is
+    /// idle-suspended (`liveWebView == nil`), so `addressBar.display` always updates.
     private func pickSuggestion(_ item: QuickSwitcherItem) {
         addressBar.hideSuggestions()
-        focusWebView()
+        view.window?.makeFirstResponder(nil)
         switch item.target {
         case .tab(let index):
             tabManager.select(index)
@@ -987,6 +988,7 @@ final class BrowserContentViewController: NSViewController {
             tabManager.navigate(to: url)
             addressBar.display(url)
         }
+        focusWebView()
     }
 
     /// Opens a page picked from the History window in a new tab.

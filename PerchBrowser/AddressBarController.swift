@@ -26,8 +26,10 @@ final class AddressBarController: NSObject, NSTextFieldDelegate {
     /// The open tabs as rows, in tab-strip order.
     var tabItems: (() -> [QuickSwitcherItem])?
 
-    /// Recent history, loaded when editing starts. Empty in Private Mode.
+    /// Recent history, loaded when focus enters the field. Empty in Private Mode.
     private var historyItems: [QuickSwitcherItem] = []
+    private var userHasTyped = false
+    private var dismissedByEscape = false
 
     var isFocused: Bool { field.currentEditor() != nil }
     var suggestionsVisible: Bool { !suggestions.isHidden }
@@ -49,7 +51,13 @@ final class AddressBarController: NSObject, NSTextFieldDelegate {
         field.cell?.isScrollable = true
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        field.onFocusGained = { [weak self] in self?.onFocusChanged?(true) }
+        field.onFocusGained = { [weak self] in
+            guard let self else { return }
+            self.userHasTyped = false
+            self.dismissedByEscape = false
+            self.loadHistory()
+            self.onFocusChanged?(true)
+        }
     }
 
     deinit {
@@ -69,8 +77,8 @@ final class AddressBarController: NSObject, NSTextFieldDelegate {
         suggestions.hide()
     }
 
-    private func refreshSuggestions() {
-        guard isFocused else {
+    private func refreshSuggestions(preserveSelection: Bool = false) {
+        guard isFocused, userHasTyped, !dismissedByEscape else {
             hideSuggestions()
             return
         }
@@ -79,16 +87,18 @@ final class AddressBarController: NSObject, NSTextFieldDelegate {
             tabs: tabItems?() ?? [],
             favorites: QuickSwitcherItem.favorites(from: FavoritesStore.shared.all),
             history: historyItems)
-        suggestions.show(rows)
+        suggestions.show(rows, preserveSelection: preserveSelection)
     }
 
     private func loadHistory() {
         historyItems = []
         guard !Settings.shared.privateMode else { return }
         HistoryStore.shared.search("", limit: 500) { [weak self] entries in
-            guard let self else { return }
+            guard let self, !Settings.shared.privateMode else { return }
             self.historyItems = QuickSwitcherItem.pages(from: entries)
-            self.refreshSuggestions()
+            if self.isFocused && self.userHasTyped && !self.dismissedByEscape {
+                self.refreshSuggestions(preserveSelection: true)
+            }
         }
     }
 
@@ -120,15 +130,15 @@ final class AddressBarController: NSObject, NSTextFieldDelegate {
 
     // MARK: NSTextFieldDelegate
 
-    func controlTextDidBeginEditing(_ obj: Notification) {
-        loadHistory()
-    }
-
     func controlTextDidChange(_ obj: Notification) {
+        userHasTyped = true
+        dismissedByEscape = false
         refreshSuggestions()
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
+        userHasTyped = false
+        dismissedByEscape = false
         hideSuggestions()
         onFocusChanged?(false)
     }
@@ -151,6 +161,7 @@ final class AddressBarController: NSObject, NSTextFieldDelegate {
         }
         if selector == #selector(NSResponder.cancelOperation(_:)) {
             if suggestionsVisible {
+                dismissedByEscape = true
                 hideSuggestions()
             } else {
                 onCancel?()
