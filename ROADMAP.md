@@ -45,8 +45,11 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
           Not done: signature checks (upstream publishes none), and a timer that runs while the app is open.
 - [ ] Cookie banners: hidden with CSS (done, via the EasyList Cookie List). Automatic "Reject all" (`CookieConsent.swift`,
       on by default, Settings ▸ Privacy): done for OneTrust, Cookiebot and Didomi by selector, and for other tools by a
-      visible "Reject all" button inside a consent-like container. Still open: Quantcast, TrustArc and Usercentrics
-      (Usercentrics uses shadow DOM, which the script cannot reach), and checking each one on a live site.
+      visible "Reject all" button inside a consent-like container. Usercentrics: the deny button is searched in its
+      open shadow root, which is also watched for late banners. Quantcast ("Disagree") and TrustArc ("Continue without
+      accepting") use the label rule inside their containers. Covered by fixture tests only. Still open: checking each
+      one on a live site (the sandboxed browser was blocked by Cloudflare on one Usercentrics site and got SAP's own
+      banner on the TrustArc one), and closed shadow roots, which stay out of reach.
 - [x] Per site: turn blocking off for a site (remembered, applies to its subdomains), from the ••• menu.
 - [-] Per site: a count of blocked items in the toolbar, and a list of what was blocked on the page. Dropped: WebKit
       content blockers expose no statistics and page scripts cannot see blocked requests. An estimate from the page's

@@ -3,9 +3,10 @@ import WebKit
 /// Automatic "Reject all" for cookie banners.
 ///
 /// The script clicks a reject button only when it is sure: either a known consent platform's reject button
-/// (OneTrust, Cookiebot, Didomi), or a visible button whose label says to reject, inside an element that looks
-/// like a consent dialog. It clicks at most once per page and only during a short window after load, so it never
-/// keeps poking at a page. Shadow DOM and cross-origin iframes are out of reach and are left alone.
+/// (OneTrust, Cookiebot, Didomi, Usercentrics), or a visible button whose label says to reject, inside an element that
+/// looks like a consent dialog (Quantcast, TrustArc and others use these labels). It clicks at most once per page and
+/// only during a short window after load, so it never keeps poking at a page. Usercentrics renders in an open shadow
+/// root, which the script searches and watches. Closed shadow roots and cross-origin iframes are out of reach.
 enum CookieConsent {
     /// Reject buttons of common consent-management platforms.
     static let knownRejectSelectors = [
@@ -13,6 +14,14 @@ enum CookieConsent {
         "#CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll",  // Cookiebot
         "#CybotCookiebotDialogBodyButtonDecline",                    // Cookiebot
         "#didomi-notice-disagree-button",                            // Didomi
+        "[data-testid=\"uc-deny-all-button\"]",                      // Usercentrics (current)
+        "#uc-btn-deny-banner",                                       // Usercentrics (earlier)
+    ]
+
+    /// Labels that mean "reject all" (compared case-insensitively, whitespace collapsed).
+    static let rejectLabels = [
+        "reject all", "reject all cookies", "decline all", "deny all", "disagree",
+        "only necessary cookies", "necessary cookies only", "continue without accepting",
     ]
 
     /// How long after load the script keeps watching for a banner (banners often appear late).
@@ -25,8 +34,8 @@ enum CookieConsent {
           window.__perchConsent = true;
 
           var KNOWN = \(jsArray(knownRejectSelectors));
-          var LABEL = /^(reject all|reject all cookies|decline all|only necessary cookies|necessary cookies only)$/i;
-          var CONTAINER = /cookie|consent|gdpr|privacy|cmp|banner/i;
+          var LABEL = \(labelPattern);
+          var CONTAINER = /cookie|consent|gdpr|privacy|cmp|banner|truste/i;
           var done = false;
           var observer = null;
           var pending = null;
@@ -46,12 +55,33 @@ enum CookieConsent {
             return false;
           }
 
+          // The document, plus the open shadow roots of Usercentrics hosts.
+          function scopes() {
+            var list = [document];
+            var hosts = document.querySelectorAll('[id*="usercentrics" i]');
+            for (var h = 0; h < hosts.length; h++) {
+              if (hosts[h].shadowRoot) { list.push(hosts[h].shadowRoot); }
+            }
+            return list;
+          }
+
+          function watchShadowRoots() {
+            if (!observer) { return; }
+            var list = scopes();
+            for (var s = 1; s < list.length; s++) {
+              observer.observe(list[s], { childList: true, subtree: true });
+            }
+          }
+
           function reject() {
             if (done) { return; }
             var target = null;
-            for (var i = 0; i < KNOWN.length && !target; i++) {
-              var el = document.querySelector(KNOWN[i]);
-              if (el && !el.disabled) { target = el; }
+            var list = scopes();
+            for (var s = 0; s < list.length && !target; s++) {
+              for (var i = 0; i < KNOWN.length && !target; i++) {
+                var el = list[s].querySelector(KNOWN[i]);
+                if (el && !el.disabled) { target = el; }
+              }
             }
             if (!target) {
               var candidates = document.querySelectorAll('button, [role="button"], input[type="button"], input[type="submit"]');
@@ -66,6 +96,7 @@ enum CookieConsent {
               if (observer) { observer.disconnect(); }
               target.click();
             }
+            watchShadowRoots();
           }
 
           function scheduleReject() {
@@ -74,10 +105,10 @@ enum CookieConsent {
           }
 
           function start() {
-            reject();
-            if (done) { return; }
             observer = new MutationObserver(scheduleReject);
             observer.observe(document.documentElement, { childList: true, subtree: true });
+            reject();
+            if (done) { return; }
             setTimeout(function () { if (observer) { observer.disconnect(); } }, \(watchMilliseconds));
           }
 
@@ -95,7 +126,14 @@ enum CookieConsent {
         WKUserScript(source: script, injectionTime: .atDocumentEnd, forMainFrameOnly: false)
     }
 
+    /// A regular expression literal that matches exactly one of `rejectLabels`.
+    private static var labelPattern: String {
+        let alternatives = rejectLabels.map { $0.replacingOccurrences(of: " ", with: "\\s+") }
+        return "/^(" + alternatives.joined(separator: "|") + ")$/i"
+    }
+
     private static func jsArray(_ values: [String]) -> String {
-        "[" + values.map { "'" + $0.replacingOccurrences(of: "'", with: "\\'") + "'" }.joined(separator: ", ") + "]"
+        "[" + values.map { "'" + $0.replacingOccurrences(of: "\\", with: "\\\\")
+                                  .replacingOccurrences(of: "'", with: "\\'") + "'" }.joined(separator: ", ") + "]"
     }
 }

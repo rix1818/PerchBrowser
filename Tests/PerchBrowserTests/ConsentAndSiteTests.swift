@@ -86,6 +86,71 @@ final class CookieConsentTests: XCTestCase {
         """)
         XCTAssertFalse(try wasRejected(in: webView, within: 1.5))
     }
+
+    func testQuantcastDisagreeInsideCmpContainerIsClicked() throws {
+        let webView = loadPage("""
+        <html><body>
+          <div class="qc-cmp2-container">
+            <button onclick="window.__rejected = true">DISAGREE</button>
+          </div>
+        </body></html>
+        """)
+        XCTAssertTrue(try wasRejected(in: webView))
+    }
+
+    func testTrustArcContinueWithoutAcceptingIsClicked() throws {
+        let webView = loadPage("""
+        <html><body>
+          <div id="truste-consent-track">
+            <button onclick="window.__rejected = true">Continue without accepting</button>
+          </div>
+        </body></html>
+        """)
+        XCTAssertTrue(try wasRejected(in: webView))
+    }
+
+    func testUsercentricsDenyAllInOpenShadowRootIsClicked() throws {
+        let webView = loadPage("""
+        <html><body>
+          <div id="usercentrics-root"></div>
+          <script>
+            var root = document.getElementById('usercentrics-root').attachShadow({ mode: 'open' });
+            root.innerHTML = '<button data-testid="uc-deny-all-button" onclick="window.__rejected = true">Deny all</button>';
+          </script>
+        </body></html>
+        """)
+        XCTAssertTrue(try wasRejected(in: webView))
+    }
+
+    func testUsercentricsBannerRenderedLaterInShadowRootIsClicked() throws {
+        let webView = loadPage("""
+        <html><body>
+          <script>
+            setTimeout(function () {
+              var host = document.createElement('div');
+              host.id = 'usercentrics-root';
+              document.body.appendChild(host);
+              var root = host.attachShadow({ mode: 'open' });
+              setTimeout(function () {
+                root.innerHTML = '<button id="uc-btn-deny-banner" onclick="window.__rejected = true">Deny</button>';
+              }, 500);
+            }, 500);
+          </script>
+        </body></html>
+        """)
+        XCTAssertTrue(try wasRejected(in: webView))
+    }
+
+    func testRejectLabelsAreRecognisedWithOddSpacing() throws {
+        let webView = loadPage("""
+        <html><body>
+          <div class="cookie-banner">
+            <button onclick="window.__rejected = true">  Reject   all  </button>
+          </div>
+        </body></html>
+        """)
+        XCTAssertTrue(try wasRejected(in: webView))
+    }
 }
 
 final class PerSiteBlockingTests: XCTestCase {
