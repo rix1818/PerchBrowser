@@ -1,9 +1,13 @@
-PerchBrowser bundles three filter lists from the EasyList project (https://easylist.to/).
+PerchBrowser bundles three filter lists from the EasyList project.
 They are converted to WebKit content-blocking rules at runtime by ABPConverter.swift.
 
   easylist.txt          EasyList (ads)                 Dual-licensed: GPLv3 or CC BY-SA 3.0
+                                                       https://easylist.to/easylist/easylist.txt
   easyprivacy.txt       EasyPrivacy (trackers)         Dual-licensed: GPLv3 or CC BY-SA 3.0
+                                                       https://easylist.to/easylist/easyprivacy.txt
   easylist-cookie.txt   EasyList Cookie List (banners) CC BY 3.0 - http://creativecommons.org/licenses/by/3.0/
+                                                       https://secure.fanboy.co.nz/fanboy-cookiemonster.txt
 
-The lists are copied unmodified from https://easylist.to/. Updated versions are published there.
-Forums and contact: https://forums.lanik.us/ and easylist@protonmail.com.
+The lists are copied unmodified from the sources above. The EasyList Cookie List header names
+https://easylist.to/ as its homepage; the copy served at secure.fanboy.co.nz is the one the opt-in
+updates fetch. Forums and contact: https://forums.lanik.us/ and easylist@protonmail.com.
