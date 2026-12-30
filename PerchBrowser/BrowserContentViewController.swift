@@ -593,6 +593,74 @@ final class BrowserContentViewController: NSViewController {
         }
     }
 
+    /// "Screenshot ▸" in the ••• menu: the visible area or the whole page, copied to the clipboard or saved as PNG.
+    private func screenshotItem() -> NSMenuItem {
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        let rows: [(String, Selector)] = [
+            ("Copy Visible Area", #selector(copyVisibleScreenshot)),
+            ("Save Visible Area…", #selector(saveVisibleScreenshot)),
+            ("Copy Whole Page", #selector(copyFullPageScreenshot)),
+            ("Save Whole Page…", #selector(saveFullPageScreenshot)),
+        ]
+        for (title, action) in rows {
+            let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
+            item.target = self
+            submenu.addItem(item)
+        }
+        let item = NSMenuItem(title: "Screenshot", action: nil, keyEquivalent: "")
+        item.submenu = submenu
+        return item
+    }
+
+    @objc private func copyVisibleScreenshot() { takeScreenshot(.visible, save: false) }
+    @objc private func saveVisibleScreenshot() { takeScreenshot(.visible, save: true) }
+    @objc private func copyFullPageScreenshot() { takeScreenshot(.fullPage, save: false) }
+    @objc private func saveFullPageScreenshot() { takeScreenshot(.fullPage, save: true) }
+
+    /// Captures the live page. Saving asks for the file first, so a cancelled panel captures nothing.
+    private func takeScreenshot(_ extent: PageScreenshot.Extent, save: Bool) {
+        guard let webView = tabManager.liveWebView else {
+            NSSound.beep()
+            return
+        }
+        let title = webView.title ?? ""
+        let base = (title.isEmpty ? "Page" : title)
+            .replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-")
+        let suffix = extent == .visible ? "" : " (whole page)"
+
+        var destination: URL?
+        if save {
+            let panel = NSSavePanel()
+            panel.allowedContentTypes = [.png]
+            panel.nameFieldStringValue = base + suffix + ".png"
+            host?.modalWillBegin()
+            let response = panel.runModal()
+            host?.modalDidEnd()
+            guard response == .OK, let url = panel.url else { return }
+            destination = url
+        }
+
+        PageScreenshot.capture(webView, extent: extent) { [weak self] result in
+            switch result {
+            case .failure(let error):
+                self?.showError("Could not take the screenshot", error)
+            case .success(let image):
+                if let destination {
+                    guard let png = PageScreenshot.pngData(image) else {
+                        self?.showError("Could not save the screenshot", PageScreenshot.CaptureError.unreadablePage)
+                        return
+                    }
+                    do { try png.write(to: destination) } catch { self?.showError("Could not save the screenshot", error) }
+                } else {
+                    let pasteboard = NSPasteboard.general
+                    pasteboard.clearContents()
+                    pasteboard.writeObjects([image])
+                }
+            }
+        }
+    }
+
     @objc func printPage() {
         guard let webView = tabManager.liveWebView else { return }
         host?.modalWillBegin()
@@ -746,6 +814,7 @@ final class BrowserContentViewController: NSViewController {
                                  keyEquivalent: "")
             pip.target = self
             menu.addItem(pip)
+            menu.addItem(screenshotItem())
         }
 
         if let webView = tabManager.liveWebView,
