@@ -16,6 +16,27 @@ struct QuickSwitcherItem: Identifiable, Equatable {
     var isFavorite: Bool = false
 }
 
+extension QuickSwitcherItem {
+    /// Rows for saved favorites. A favorite whose URL cannot be parsed is skipped.
+    static func favorites(from favorites: [Favorite]) -> [QuickSwitcherItem] {
+        favorites.compactMap { fav in
+            guard let url = URL(string: fav.url) else { return nil }
+            return QuickSwitcherItem(id: "favorite-\(fav.id.uuidString)", target: .page(url), title: fav.title,
+                                     subtitle: fav.url, isOpenTab: false, isFavorite: true)
+        }
+    }
+
+    /// Rows for recent history. A title-less visit shows its URL.
+    static func pages(from entries: [HistoryStore.Entry]) -> [QuickSwitcherItem] {
+        entries.compactMap { entry in
+            guard let url = URL(string: entry.url) else { return nil }
+            return QuickSwitcherItem(id: "page-\(entry.id)", target: .page(url),
+                                     title: entry.title.isEmpty ? entry.url : entry.title,
+                                     subtitle: entry.url, isOpenTab: false)
+        }
+    }
+}
+
 enum QuickSwitcherSearch {
     /// Open tabs first, then favorites, then history. An empty query lists them in that order. Otherwise rows are
     /// ranked by fuzzy score over title and URL, with a boost for open tabs and a smaller one for favorites. Each URL
@@ -135,22 +156,13 @@ struct QuickSwitcherView: View {
     }
 
     private func loadFavorites() {
-        favorites = FavoritesStore.shared.all.compactMap { fav in
-            guard let url = URL(string: fav.url) else { return nil }
-            return QuickSwitcherItem(id: "favorite-\(fav.id.uuidString)", target: .page(url), title: fav.title,
-                                     subtitle: fav.url, isOpenTab: false, isFavorite: true)
-        }
+        favorites = QuickSwitcherItem.favorites(from: FavoritesStore.shared.all)
     }
 
     private func loadPages() {
         guard !Settings.shared.privateMode else { return }
         HistoryStore.shared.search("", limit: 500) { entries in
-            pages = entries.compactMap { entry in
-                guard let url = URL(string: entry.url) else { return nil }
-                return QuickSwitcherItem(id: "page-\(entry.id)", target: .page(url),
-                                         title: entry.title.isEmpty ? entry.url : entry.title,
-                                         subtitle: entry.url, isOpenTab: false)
-            }
+            pages = QuickSwitcherItem.pages(from: entries)
             selection = selection ?? results.first?.id
         }
     }

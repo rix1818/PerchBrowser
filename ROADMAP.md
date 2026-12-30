@@ -63,8 +63,8 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
       or no history. "No history" also deletes what is stored.
 - [x] Favorites list in the ••• menu (add or remove the current page, open or remove any favorite). Adding is off in
       Private Mode. Stored in `UserDefaults` (`Favorites.swift`), up to 200 entries.
-- [ ] Favorites in address bar suggestions.
-- [ ] Address bar suggestions from open tabs, history and favorites.
+- [x] Address bar suggestions from open tabs, favorites and history, as you type (↑/↓, Return opens, Esc closes the
+      list first). Uses the same ranking as ⌘K (`AddressSuggestions.swift`, `AddressBarController.suggestions`).
 - [x] ⌘K quick switcher with fuzzy search over open tabs, favorites and the 500 most recent history pages
       (`QuickSwitcher.swift`, `FuzzyMatch.swift`).
 

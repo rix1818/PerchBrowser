@@ -15,11 +15,24 @@ final class AddressTextField: NSTextField {
 final class AddressBarController: NSObject, NSTextFieldDelegate {
     let field = AddressTextField()
 
+    /// The dropdown under the field. The owner adds it to the view hierarchy.
+    let suggestions = AddressSuggestionsView()
+
     var onNavigate: ((URL) -> Void)?
     var onFocusChanged: ((Bool) -> Void)?
     var onCancel: (() -> Void)?
+    /// Picked a suggestion, by Return or by click.
+    var onSuggestionPick: ((QuickSwitcherItem) -> Void)?
+    /// The open tabs as rows, in tab-strip order.
+    var tabItems: (() -> [QuickSwitcherItem])?
+
+    /// Recent history, loaded when focus enters the field. Empty in Private Mode.
+    private var historyItems: [QuickSwitcherItem] = []
+    private var userHasTyped = false
+    private var dismissedByEscape = false
 
     var isFocused: Bool { field.currentEditor() != nil }
+    var suggestionsVisible: Bool { !suggestions.isHidden }
 
     override init() {
         super.init()
@@ -27,6 +40,9 @@ final class AddressBarController: NSObject, NSTextFieldDelegate {
         field.target = self
         field.action = #selector(submit(_:))
         field.placeholderString = "Search or enter address"
+        suggestions.onPick = { [weak self] item in self?.onSuggestionPick?(item) }
+        NotificationCenter.default.addObserver(self, selector: #selector(historyDidChange),
+                                               name: HistoryStore.didChange, object: nil)
         field.bezelStyle = .roundedBezel
         field.controlSize = .small
         field.font = .systemFont(ofSize: 12)
@@ -35,7 +51,60 @@ final class AddressBarController: NSObject, NSTextFieldDelegate {
         field.cell?.isScrollable = true
         field.setContentHuggingPriority(.defaultLow, for: .horizontal)
         field.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-        field.onFocusGained = { [weak self] in self?.onFocusChanged?(true) }
+        field.onFocusGained = { [weak self] in
+            guard let self else { return }
+            self.userHasTyped = false
+            self.dismissedByEscape = false
+            self.loadHistory()
+            self.onFocusChanged?(true)
+        }
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    /// Ranks the typed text against open tabs, favorites and history. Empty text gives no rows.
+    static func suggestions(for typed: String, tabs: [QuickSwitcherItem], favorites: [QuickSwitcherItem],
+                            history: [QuickSwitcherItem]) -> [QuickSwitcherItem] {
+        let query = typed.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [] }
+        return QuickSwitcherSearch.rank(query: query, tabs: tabs, favorites: favorites, history: history,
+                                        limit: AddressSuggestionsView.maxRows)
+    }
+
+    func hideSuggestions() {
+        suggestions.hide()
+    }
+
+    private func refreshSuggestions(preserveSelection: Bool = false) {
+        guard isFocused, userHasTyped, !dismissedByEscape else {
+            hideSuggestions()
+            return
+        }
+        let rows = Self.suggestions(
+            for: field.stringValue,
+            tabs: tabItems?() ?? [],
+            favorites: QuickSwitcherItem.favorites(from: FavoritesStore.shared.all),
+            history: historyItems)
+        suggestions.show(rows, preserveSelection: preserveSelection)
+    }
+
+    private func loadHistory() {
+        historyItems = []
+        guard !Settings.shared.privateMode else { return }
+        HistoryStore.shared.search("", limit: 500) { [weak self] entries in
+            guard let self, !Settings.shared.privateMode else { return }
+            self.historyItems = QuickSwitcherItem.pages(from: entries)
+            if self.isFocused && self.userHasTyped && !self.dismissedByEscape {
+                self.refreshSuggestions(preserveSelection: true)
+            }
+        }
+    }
+
+    @objc private func historyDidChange() {
+        guard isFocused else { return }
+        loadHistory()
     }
 
     func setPlaceholder(private isPrivate: Bool) {
@@ -61,13 +130,42 @@ final class AddressBarController: NSObject, NSTextFieldDelegate {
 
     // MARK: NSTextFieldDelegate
 
+    func controlTextDidChange(_ obj: Notification) {
+        userHasTyped = true
+        dismissedByEscape = false
+        refreshSuggestions()
+    }
+
     func controlTextDidEndEditing(_ obj: Notification) {
+        userHasTyped = false
+        dismissedByEscape = false
+        hideSuggestions()
         onFocusChanged?(false)
     }
 
     func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        // With the list open: arrows move the highlight, Return opens it, and Escape closes it before it cancels.
+        if suggestionsVisible {
+            if selector == #selector(NSResponder.moveDown(_:)) {
+                suggestions.moveSelection(by: 1)
+                return true
+            }
+            if selector == #selector(NSResponder.moveUp(_:)) {
+                suggestions.moveSelection(by: -1)
+                return true
+            }
+            if selector == #selector(NSResponder.insertNewline(_:)), let item = suggestions.selectedItem {
+                onSuggestionPick?(item)
+                return true
+            }
+        }
         if selector == #selector(NSResponder.cancelOperation(_:)) {
-            onCancel?()
+            if suggestionsVisible {
+                dismissedByEscape = true
+                hideSuggestions()
+            } else {
+                onCancel?()
+            }
             return true
         }
         return false

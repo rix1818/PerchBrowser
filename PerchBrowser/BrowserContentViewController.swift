@@ -233,6 +233,9 @@ final class BrowserContentViewController: NSViewController {
             self.focusWebView()
         }
 
+        addressBar.tabItems = { [weak self] in self?.openTabItems() ?? [] }
+        addressBar.onSuggestionPick = { [weak self] item in self?.pickSuggestion(item) }
+
         tabStrip.onSelect = { [weak self] in self?.tabManager.select($0) }
         tabStrip.onClose = { [weak self] in self?.tabManager.closeTab(at: $0) }
         tabStrip.onToggleKeepAlive = { [weak self] in self?.toggleKeepAlive(at: $0) }
@@ -271,6 +274,16 @@ final class BrowserContentViewController: NSViewController {
         titleDragHandle.isHidden = true
         root.addSubview(titleDragHandle)
         root.addSubview(chrome)
+
+        // Added after the chrome so the list draws over the tab strip and find bar. Pinned to the root's width
+        // (matching navRow/tabStrip) so titles and URLs have room even in the popover or narrow floating window.
+        let suggestions = addressBar.suggestions
+        root.addSubview(suggestions)
+        NSLayoutConstraint.activate([
+            suggestions.leadingAnchor.constraint(equalTo: root.leadingAnchor, constant: 8),
+            suggestions.trailingAnchor.constraint(equalTo: root.trailingAnchor, constant: -8),
+            suggestions.topAnchor.constraint(equalTo: addressBar.field.bottomAnchor, constant: 4),
+        ])
 
         NSLayoutConstraint.activate([
             titleDragHandle.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -960,6 +973,22 @@ final class BrowserContentViewController: NSViewController {
 
     func selectTab(at index: Int) {
         tabManager.select(index)
+    }
+
+    /// Opens a suggestion from the address bar. Resigning first responder ends editing even when the current tab is
+    /// idle-suspended (`liveWebView == nil`), so `addressBar.display` always updates.
+    private func pickSuggestion(_ item: QuickSwitcherItem) {
+        addressBar.hideSuggestions()
+        view.window?.makeFirstResponder(nil)
+        switch item.target {
+        case .tab(let index):
+            tabManager.select(index)
+            addressBar.display(tabManager.selectedTab.url)
+        case .page(let url):
+            tabManager.navigate(to: url)
+            addressBar.display(url)
+        }
+        focusWebView()
     }
 
     /// Opens a page picked from the History window in a new tab.
