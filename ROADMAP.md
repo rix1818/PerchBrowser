@@ -61,10 +61,12 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
       Not yet per profile: one store for now, moved under the profile in Phase 5.
 - [x] Clear history (••• menu, with confirmation), and a retention setting: 30 days (default is 90), 90 days, forever,
       or no history. "No history" also deletes what is stored.
-- [ ] Favorites list (in the menu and in address bar suggestions).
+- [x] Favorites list in the ••• menu (add or remove the current page, open or remove any favorite). Adding is off in
+      Private Mode. Stored in `UserDefaults` (`Favorites.swift`), up to 200 entries.
+- [ ] Favorites in address bar suggestions.
 - [ ] Address bar suggestions from open tabs, history and favorites.
-- [x] ⌘K quick switcher with fuzzy search over open tabs and the 500 most recent history pages (`QuickSwitcher.swift`,
-      `FuzzyMatch.swift`). Favorites join it when they land.
+- [x] ⌘K quick switcher with fuzzy search over open tabs, favorites and the 500 most recent history pages
+      (`QuickSwitcher.swift`, `FuzzyMatch.swift`).
 
 ### Phase 4: Media, reading and developer tools (v1.6)
 - [ ] What happens to playing media when the browser is hidden, chosen per site (default: keep playing).

@@ -680,6 +680,16 @@ final class BrowserContentViewController: NSViewController {
             menu.addItem(item)
         }
 
+        if let url = tabManager.liveWebView?.url, FavoritesStore.canFavorite(url) {
+            let saved = FavoritesStore.shared.contains(url)
+            let title = saved ? "Remove from Favorites"
+                : (s.privateMode ? "Add to Favorites (off in Private Mode)" : "Add to Favorites")
+            let item = NSMenuItem(title: title, action: #selector(toggleFavorite), keyEquivalent: "")
+            item.target = self
+            item.isEnabled = saved || !s.privateMode
+            menu.addItem(item)
+        }
+
         menu.addItem(keepAliveLimitItem())
 
         let engines = NSMenu()
@@ -715,6 +725,7 @@ final class BrowserContentViewController: NSViewController {
         }
         menu.addItem(.separator())
 
+        menu.addItem(favoritesItem())
         let history = NSMenuItem(title: "History…", action: #selector(openHistory), keyEquivalent: "")
         history.target = self
         menu.addItem(history)
@@ -738,6 +749,69 @@ final class BrowserContentViewController: NSViewController {
         let quit = NSMenuItem(title: "Quit PerchBrowser", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "")
         menu.addItem(quit)
         return menu
+    }
+
+    /// "Favorites ▸", one row per favorite with Open and Remove. Long lists show the first 30 and point to ⌘K.
+    private func favoritesItem() -> NSMenuItem {
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        let all = FavoritesStore.shared.all
+        if all.isEmpty {
+            let none = NSMenuItem(title: "No favorites yet", action: nil, keyEquivalent: "")
+            none.isEnabled = false
+            submenu.addItem(none)
+        } else {
+            let shown = all.prefix(BrowserContentViewController.menuFavoriteLimit)
+            for fav in shown {
+                guard let url = URL(string: fav.url) else { continue }
+                let row = NSMenuItem(title: fav.title, action: nil, keyEquivalent: "")
+                row.toolTip = fav.url
+                let actions = NSMenu()
+                let open = NSMenuItem(title: "Open in New Tab", action: #selector(openFavorite(_:)), keyEquivalent: "")
+                open.target = self
+                open.representedObject = url
+                actions.addItem(open)
+                let remove = NSMenuItem(title: "Remove from Favorites", action: #selector(removeFavorite(_:)),
+                                        keyEquivalent: "")
+                remove.target = self
+                remove.representedObject = url
+                actions.addItem(remove)
+                row.submenu = actions
+                submenu.addItem(row)
+            }
+            if all.count > shown.count {
+                submenu.addItem(.separator())
+                let more = NSMenuItem(title: "\(all.count - shown.count) more: find them with ⌘K", action: nil,
+                                      keyEquivalent: "")
+                more.isEnabled = false
+                submenu.addItem(more)
+            }
+        }
+        let item = NSMenuItem(title: "Favorites", action: nil, keyEquivalent: "")
+        item.submenu = submenu
+        return item
+    }
+
+    private static let menuFavoriteLimit = 30
+
+    @objc private func toggleFavorite() {
+        guard let webView = tabManager.liveWebView, let url = webView.url else { return }
+        let store = FavoritesStore.shared
+        if store.contains(url) {
+            store.remove(url: url)
+        } else if !Settings.shared.privateMode {
+            store.add(url: url, title: webView.title ?? "")
+        }
+    }
+
+    @objc private func openFavorite(_ item: NSMenuItem) {
+        guard let url = item.representedObject as? URL else { return }
+        openInNewTab(url)
+    }
+
+    @objc private func removeFavorite(_ item: NSMenuItem) {
+        guard let url = item.representedObject as? URL else { return }
+        FavoritesStore.shared.remove(url: url)
     }
 
     /// "Background Tabs Limit ▸ 1…8", with a RAM note: every tab kept running holds its own web process.

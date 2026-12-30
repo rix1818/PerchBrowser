@@ -97,7 +97,8 @@ PerchBrowser/
   Blocklists.swift                 bloqueo de anuncios, rastreadores y avisos de cookies (WKContentRuleList)
   HistoryStore.swift               historial local en SQLite + FTS5 (búsqueda), sin Private Mode
   HistoryWindow.swift              ventana Historial (buscar y abrir en pestaña nueva)
-  QuickSwitcher.swift              ⌘K: buscar entre pestañas abiertas e historial reciente
+  Favorites.swift                  favoritos (lista en UserDefaults, menú •••)
+  QuickSwitcher.swift              ⌘K: buscar entre pestañas abiertas, favoritos e historial reciente
   FuzzyMatch.swift                 coincidencia aproximada (letras en orden) para ⌘K
   ABPConverter.swift               convierte listas estilo Adblock Plus a reglas de WebKit (sin red)
   BlocklistUpdater.swift           descarga opcional de las listas (desactivada por defecto)
@@ -161,7 +162,9 @@ PerchBrowser/
 
 - **Historial**: ••• ▸ Historial… para buscar y abrir visitas en una pestaña nueva. Se guarda solo en este Mac, nunca en Private Mode, y se borra según ajustes ▸ Privacidad (30 días, 90 días, siempre o no guardar). Borrarlo: ••• ▸ Borrar historial…. Una sola base por ahora; pasará a ser por perfil en la fase 5.
 
-- **⌘K**: cambiar de pestaña o abrir una página del historial reciente. Busca por letras en orden ("swg" encuentra «Swift Guide»). Enter abre, Esc cierra.
+- **Favoritos**: ••• ▸ Añadir a favoritos guarda la página actual; ••• ▸ Favoritos lista los guardados para abrirlos en una pestaña nueva o quitarlos. No se pueden añadir en Private Mode (los existentes sí se abren). Se guardan en este Mac, hasta 200.
+
+- **⌘K**: cambiar de pestaña, abrir un favorito o una página del historial reciente. Busca por letras en orden ("swg" encuentra «Swift Guide»). Enter abre, Esc cierra.
 
 ## Navegación dentro de la app
 
@@ -184,7 +187,7 @@ PerchBrowser/
 ## Limitaciones conocidas
 
 - El popover no se puede redimensionar (limitación de macOS); para eso existe el modo flotante.
-- Sin favicons, marcadores, favoritos ni extensiones todavía. El historial aún no es por perfil.
+- Sin favicons, marcadores ni extensiones todavía. Los favoritos aún no salen en las sugerencias de la barra de direcciones. El historial aún no es por perfil.
 - No hay contador de elementos bloqueados ni lista de lo bloqueado: WebKit no ofrece esos datos, así que no se muestra.
 - El rechazo automático no llega a los avisos dentro de shadow DOM ni a los iframes de otro dominio.
 - Las listas vienen incluidas; la actualización es opcional y no se verifica con firma, solo con formato y tamaño; las reglas que WebKit no puede expresar
