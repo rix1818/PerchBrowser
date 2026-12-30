@@ -96,13 +96,55 @@ struct SiteStyleEditorView: View {
     private func editor(title: String, text: Binding<String>, caption: String) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(title).font(.headline)
-            TextEditor(text: text)
-                .font(.system(.body, design: .monospaced))
+            CodeEditor(text: text)
                 .frame(minHeight: 150)
                 .border(Color.secondary.opacity(0.4), width: 1)
             Text(caption)
                 .font(.caption)
                 .foregroundStyle(.secondary)
+        }
+    }
+}
+
+/// Plain-text monospaced editor with smart quotes, smart dashes, and autocorrect turned off so CSS and JavaScript
+/// stay valid when typed directly.
+private struct CodeEditor: NSViewRepresentable {
+    @Binding var text: String
+
+    func makeCoordinator() -> Coordinator { Coordinator(text: $text) }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scroll = NSTextView.scrollableTextView()
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = true
+        if let tv = scroll.documentView as? NSTextView {
+            tv.delegate = context.coordinator
+            tv.isRichText = false
+            tv.allowsUndo = true
+            tv.font = .monospacedSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
+            tv.isAutomaticQuoteSubstitutionEnabled = false
+            tv.isAutomaticDashSubstitutionEnabled = false
+            tv.isAutomaticTextReplacementEnabled = false
+            tv.isAutomaticSpellingCorrectionEnabled = false
+            tv.isContinuousSpellCheckingEnabled = false
+            tv.isGrammarCheckingEnabled = false
+            tv.string = text
+        }
+        return scroll
+    }
+
+    func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let tv = scroll.documentView as? NSTextView, tv.string != text else { return }
+        tv.string = text
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        @Binding var text: String
+        init(text: Binding<String>) { _text = text }
+
+        func textDidChange(_ notification: Notification) {
+            guard let tv = notification.object as? NSTextView else { return }
+            text = tv.string
         }
     }
 }

@@ -38,7 +38,14 @@ struct SiteStyle: Codable, Equatable {
         return "(function () {"
             + " var style = document.createElement('style');"
             + " style.textContent = \(literal);"
-            + " (document.head || document.documentElement).appendChild(style);"
+            + " var root = document.head || document.documentElement;"
+            + " if (root) {"
+            + "   root.appendChild(style);"
+            + " } else {"
+            + "   document.addEventListener('DOMContentLoaded', function () {"
+            + "     (document.head || document.documentElement).appendChild(style);"
+            + "   }, { once: true });"
+            + " }"
             + " })();"
     }
 
