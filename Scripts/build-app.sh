@@ -28,6 +28,10 @@ cp "$BIN" "$APP/Contents/MacOS/PerchBrowser"
 # Bundled EasyList text files; the app converts them to WebKit rules at launch (see Blocklists.swift).
 cp PerchBrowser/Blocklists/*.txt "$APP/Contents/Resources/"
 
+# --- Reader mode ------------------------------------------------------------------------------------
+# Mozilla Readability.js (Apache-2.0; see the notice in Blocklists/NOTICE.txt). Loaded by ReaderMode.swift.
+cp PerchBrowser/Readability.js "$APP/Contents/Resources/"
+
 # --- Icon -------------------------------------------------------------------------------------------
 # 1) Flat fallback: always present, needs no Xcode.
 cp PerchBrowser/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"

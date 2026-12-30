@@ -129,6 +129,8 @@ final class BrowserContentViewController: NSViewController {
 
     private let webContainer = NSView()
     private let overlay = StatusOverlayView()
+    /// The open reader-mode overlay, if any (see `toggleReaderMode`).
+    private var readerOverlay: ReaderOverlayView?
     private let chrome = NSVisualEffectView()
     private let tabStrip = TabStripView()
     private let findBar = FindBarView()
@@ -732,6 +734,7 @@ final class BrowserContentViewController: NSViewController {
     }
 
     @objc private func togglePictureInPictureFromMenu() { togglePictureInPicture() }
+    @objc private func toggleReaderModeFromMenu() { toggleReaderMode() }
 
     /// Opens the custom CSS and JavaScript editor for the current page's host.
     @objc private func editSiteStyles() {
@@ -772,6 +775,70 @@ final class BrowserContentViewController: NSViewController {
     private func showPictureInPictureMessage(_ text: String) {
         let alert = NSAlert()
         alert.messageText = "Picture in Picture"
+        alert.informativeText = text
+        host?.modalWillBegin()
+        alert.runModal()
+        host?.modalDidEnd()
+    }
+
+    // MARK: Reader mode
+
+    /// The current page can be read: a web page (not the HTTPS warning page or a local file).
+    func canReadArticle(in webView: WKWebView) -> Bool {
+        guard !tabManager.navigationHandler.isShowingWarning(for: webView),
+              let scheme = webView.url?.scheme?.lowercased() else { return false }
+        return scheme == "http" || scheme == "https"
+    }
+
+    /// Reader mode (⌘⇧R and the ••• menu): shows the page's article in an overlay. Closes it when already open.
+    func toggleReaderMode() {
+        if readerOverlay != nil {
+            closeReaderMode()
+            return
+        }
+        guard let webView = tabManager.liveWebView, canReadArticle(in: webView) else {
+            NSSound.beep()
+            return
+        }
+        ReaderMode.extract(from: webView, source: ReaderMode.bundledSource) { [weak self] article in
+            guard let self, self.tabManager.liveWebView === webView else { return }
+            guard let article else {
+                self.showReaderMessage("PerchBrowser couldn't find an article on this page.")
+                return
+            }
+            self.openReaderMode(article)
+        }
+    }
+
+    private func openReaderMode(_ article: ReaderMode.Article) {
+        closeReaderMode()
+        let settings = Settings.shared
+        let reader = ReaderOverlayView(article: article, font: settings.readerFont, size: settings.readerFontSize)
+        reader.onClose = { [weak self] in self?.closeReaderMode() }
+        reader.onOpenLink = { [weak self] url in
+            self?.closeReaderMode()
+            self?.openInNewTab(url)
+        }
+        reader.translatesAutoresizingMaskIntoConstraints = false
+        webContainer.addSubview(reader)
+        pin(reader, to: webContainer)
+        readerOverlay = reader
+        reader.load()
+        reader.focusArticle()
+    }
+
+    /// Removes the reader overlay and returns focus to the page. Does nothing when reader mode is closed.
+    private func closeReaderMode() {
+        guard let reader = readerOverlay else { return }
+        readerOverlay = nil
+        reader.stopLoading()
+        reader.removeFromSuperview()
+        if let webView = tabManager.liveWebView { view.window?.makeFirstResponder(webView) }
+    }
+
+    private func showReaderMessage(_ text: String) {
+        let alert = NSAlert()
+        alert.messageText = "Reader Mode"
         alert.informativeText = text
         host?.modalWillBegin()
         alert.runModal()
@@ -851,6 +918,13 @@ final class BrowserContentViewController: NSViewController {
             pip.target = self
             menu.addItem(pip)
             menu.addItem(screenshotItem())
+        }
+
+        if let webView = tabManager.liveWebView, canReadArticle(in: webView) {
+            let title = readerOverlay == nil ? "Reader Mode (⌘⇧R)" : "Close Reader Mode (⌘⇧R)"
+            let item = NSMenuItem(title: title, action: #selector(toggleReaderModeFromMenu), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
         }
 
         if let webView = tabManager.liveWebView,
@@ -1194,6 +1268,7 @@ extension BrowserContentViewController: TabManagerDelegate {
 
     func tabManager(_ manager: TabManager, didMaterialize webView: WKWebView) {
         _ = view
+        closeReaderMode()
         overlay.hide()
         lastFailedURL = nil
         if isFindOpen { findBar.close() }
@@ -1210,6 +1285,7 @@ extension BrowserContentViewController: TabManagerDelegate {
 
     func tabManager(_ manager: TabManager, willDiscard webView: WKWebView) {
         // Drop the view from the hierarchy; the manager releases the last strong reference right after.
+        closeReaderMode()
         webView.removeFromSuperview()
     }
 }
@@ -1218,6 +1294,7 @@ extension BrowserContentViewController: TabManagerDelegate {
 
 extension BrowserContentViewController: WebNavigationHandlerDelegate {
     func navigationHandlerDidStartNavigation() {
+        closeReaderMode()
         if !overlay.isHidden { overlay.hide() }
     }
 

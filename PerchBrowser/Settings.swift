@@ -152,6 +152,8 @@ final class Settings {
         static let historyRetention = "perch.historyRetention"
         static let blockingOffHosts = "perch.blockingOffHosts"
         static let mediaPauseHosts = "perch.mediaPauseHosts"
+        static let readerFont = "perch.readerFont"
+        static let readerFontSize = "perch.readerFontSize"
     }
 
     private init() {
@@ -173,7 +175,21 @@ final class Settings {
             Key.autoRejectCookies: true,
             Key.autoUpdateLists: false,
             Key.historyRetention: HistoryRetention.ninetyDays.rawValue,
+            Key.readerFont: ReaderMode.Font.serif.rawValue,
+            Key.readerFontSize: ReaderMode.defaultSize,
         ])
+    }
+
+    /// Reader mode text: serif or sans-serif.
+    var readerFont: ReaderMode.Font {
+        get { ReaderMode.Font(rawValue: defaults.string(forKey: Key.readerFont) ?? "") ?? .serif }
+        set { defaults.set(newValue.rawValue, forKey: Key.readerFont) }
+    }
+
+    /// Reader mode text size in points (see `ReaderMode.sizeRange`).
+    var readerFontSize: Int {
+        get { ReaderMode.clampedSize(defaults.integer(forKey: Key.readerFontSize)) }
+        set { defaults.set(ReaderMode.clampedSize(newValue), forKey: Key.readerFontSize) }
     }
 
     /// Clicks "Reject all" on cookie banners that offer it (see `CookieConsent`).
