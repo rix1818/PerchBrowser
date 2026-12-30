@@ -93,10 +93,11 @@ enum CookieConsent {
             }
             if (target) {
               done = true;
-              if (observer) { observer.disconnect(); }
+              if (observer) { observer.disconnect(); observer = null; }
               target.click();
+            } else {
+              watchShadowRoots();
             }
-            watchShadowRoots();
           }
 
           function scheduleReject() {
@@ -109,7 +110,7 @@ enum CookieConsent {
             observer.observe(document.documentElement, { childList: true, subtree: true });
             reject();
             if (done) { return; }
-            setTimeout(function () { if (observer) { observer.disconnect(); } }, \(watchMilliseconds));
+            setTimeout(function () { if (observer) { observer.disconnect(); observer = null; } }, \(watchMilliseconds));
           }
 
           if (document.readyState === 'loading') {
