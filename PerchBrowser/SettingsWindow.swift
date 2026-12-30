@@ -99,6 +99,7 @@ struct SettingsView: View {
         .onChange(of: blockAds) { _, _ in Blocklists.settingsDidChange() }
         .onChange(of: blockTrackers) { _, _ in Blocklists.settingsDidChange() }
         .onChange(of: hideCookieBanners) { _, _ in Blocklists.settingsDidChange() }
+        .onChange(of: autoRejectCookies) { _, _ in Blocklists.settingsDidChange() }
         .frame(width: 480, height: 680)
     }
 

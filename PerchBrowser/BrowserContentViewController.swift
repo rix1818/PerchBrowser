@@ -672,8 +672,8 @@ final class BrowserContentViewController: NSViewController {
         menu.addItem(toggle("Open at Login", LoginItem.isEnabled, #selector(menuOpenAtLogin)))
 
         if let host = tabManager.liveWebView?.url?.host, !host.isEmpty {
-            let off = s.isBlockingOff(forHost: host)
-            let title = off ? "Turn On Blocking for \(host)" : "Turn Off Blocking for \(host)"
+            let match = s.blockingOffMatch(forHost: host)
+            let title = match.map { "Turn On Blocking for \($0)" } ?? "Turn Off Blocking for \(host)"
             let item = NSMenuItem(title: title, action: #selector(toggleSiteBlocking), keyEquivalent: "")
             item.target = self
             menu.addItem(item)

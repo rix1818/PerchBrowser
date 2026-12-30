@@ -37,6 +37,17 @@ final class CookieConsentTests: XCTestCase {
         XCTAssertTrue(try wasRejected(in: webView))
     }
 
+    func testKnownConsentPlatformRejectButtonIsClickedEvenWhenHiddenByCSS() throws {
+        let webView = loadPage("""
+        <html><body>
+          <div style="display:none">
+            <button id="onetrust-reject-all-handler" onclick="window.__rejected = true">Reject</button>
+          </div>
+        </body></html>
+        """)
+        XCTAssertTrue(try wasRejected(in: webView))
+    }
+
     func testRejectAllInsideCookieBannerIsClicked() throws {
         let webView = loadPage("""
         <html><body>
@@ -87,13 +98,49 @@ final class PerSiteBlockingTests: XCTestCase {
         Settings.shared.setBlockingOff(true, forHost: host)
         XCTAssertTrue(Settings.shared.isBlockingOff(forHost: host))
         XCTAssertTrue(Settings.shared.isBlockingOff(forHost: "news.\(host)"))
+        XCTAssertEqual(Settings.shared.blockingOffMatch(forHost: "news.\(host)"), host)
         XCTAssertTrue(Settings.shared.isBlockingOff(forHost: host.uppercased()))
         XCTAssertFalse(Settings.shared.isBlockingOff(forHost: "x" + host))
         XCTAssertFalse(Settings.shared.isBlockingOff(forHost: host + ".evil.test"))
         XCTAssertFalse(Settings.shared.isBlockingOff(forHost: nil))
 
-        Settings.shared.setBlockingOff(false, forHost: host)
+        // Turning blocking back on from a subdomain clears the parent domain exemption.
+        Settings.shared.setBlockingOff(false, forHost: "news.\(host)")
         XCTAssertFalse(Settings.shared.isBlockingOff(forHost: host))
+        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: "news.\(host)"))
+    }
+
+    func testPrivateModeBlockingOffIsSessionOnly() {
+        let host = "perch-priv-\(UUID().uuidString.prefix(8).lowercased()).example"
+        let priorPrivate = Settings.shared.privateMode
+        addTeardownBlock {
+            Settings.shared.clearPrivateBlockingOffHosts()
+            Settings.shared.privateMode = priorPrivate
+        }
+
+        Settings.shared.privateMode = true
+        Settings.shared.setBlockingOff(true, forHost: host)
+        XCTAssertTrue(Settings.shared.isBlockingOff(forHost: host))
+        XCTAssertFalse(Settings.shared.blockingOffHosts.contains(host))
+
+        Settings.shared.clearPrivateBlockingOffHosts()
+        XCTAssertFalse(Settings.shared.isBlockingOff(forHost: host))
+    }
+
+    func testInstallUserScriptsFollowsAutoRejectSetting() {
+        let prior = Settings.shared.autoRejectCookies
+        addTeardownBlock { Settings.shared.autoRejectCookies = prior }
+
+        let controller = WKUserContentController()
+        Settings.shared.autoRejectCookies = true
+        WebViewFactory.installUserScripts(into: controller)
+        let withConsent = controller.userScripts.count
+
+        Settings.shared.autoRejectCookies = false
+        WebViewFactory.installUserScripts(into: controller)
+        let withoutConsent = controller.userScripts.count
+
+        XCTAssertEqual(withConsent, withoutConsent + 1)
     }
 
     func testRuleListsAreDroppedForSitesWhereBlockingIsOff() throws {

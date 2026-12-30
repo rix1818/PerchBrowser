@@ -54,6 +54,9 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
     private(set) var recentDownloads: [URL] = []
     private let maxRecentDownloads = 5
 
+    /// Last host for which blocklists were installed on a web view (avoids redundant IPC on same-host clicks).
+    private var installedBlockingHost: [ObjectIdentifier: String] = [:]
+
     /// Only a real .app bundle can post notifications; under `swift run` / tests this stays nil.
     private lazy var notifier: DownloadNotifier? =
         Bundle.main.bundleURL.pathExtension == "app" ? DownloadNotifier() : nil
@@ -118,7 +121,12 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
 
             // Rules follow the page: a main-frame navigation takes the rules for its host (per-site blocking).
             if targetsMainFrame, let host = url.host {
-                Blocklists.install(into: webView.configuration.userContentController, host: host)
+                let lower = host.lowercased()
+                let id = ObjectIdentifier(webView)
+                if installedBlockingHost[id] != lower {
+                    installedBlockingHost[id] = lower
+                    Blocklists.install(into: webView.configuration.userContentController, host: host)
+                }
             }
 
             // HTTPS-only: a page load over http is upgraded first. Subresources and iframes are left alone.

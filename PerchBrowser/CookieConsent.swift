@@ -51,7 +51,7 @@ enum CookieConsent {
             var target = null;
             for (var i = 0; i < KNOWN.length && !target; i++) {
               var el = document.querySelector(KNOWN[i]);
-              if (el && visible(el)) { target = el; }
+              if (el && !el.disabled) { target = el; }
             }
             if (!target) {
               var candidates = document.querySelectorAll('button, [role="button"], input[type="button"], input[type="submit"]');

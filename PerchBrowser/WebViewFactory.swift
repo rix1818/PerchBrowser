@@ -154,6 +154,25 @@ enum WebViewFactory {
     })();
     """
 
+    /// Installs (or refreshes) the user scripts on a web view's content controller.
+    static func installUserScripts(into controller: WKUserContentController) {
+        controller.removeAllUserScripts()
+
+        let script = WKUserScript(source: keepNavigationInPlaceScript,
+                                  injectionTime: .atDocumentStart,
+                                  forMainFrameOnly: true)
+        controller.addUserScript(script)
+
+        let fullscreenScript = WKUserScript(source: webFullscreenScript,
+                                            injectionTime: .atDocumentStart,
+                                            forMainFrameOnly: false)
+        controller.addUserScript(fullscreenScript)
+
+        if Settings.shared.autoRejectCookies {
+            controller.addUserScript(CookieConsent.userScript())
+        }
+    }
+
     /// The ONLY place a WKWebView is created. `TabManager.materialize` is the only caller, which is how the
     /// "exactly one live web view" invariant is enforced.
     static func makeWebView() -> WKWebView {
@@ -168,22 +187,11 @@ enum WebViewFactory {
         config.preferences.isElementFullscreenEnabled = true
         config.defaultWebpagePreferences.preferredContentMode = .desktop
 
-        let script = WKUserScript(source: keepNavigationInPlaceScript,
-                                  injectionTime: .atDocumentStart,
-                                  forMainFrameOnly: true)
-        config.userContentController.addUserScript(script)
-
-        let fullscreenScript = WKUserScript(source: webFullscreenScript,
-                                            injectionTime: .atDocumentStart,
-                                            forMainFrameOnly: false)
-        config.userContentController.addUserScript(fullscreenScript)
+        installUserScripts(into: config.userContentController)
 
         // Content blocking: whichever categories are enabled and already compiled (see `Blocklists`). The rules are
         // re-chosen for the page's host on each main-frame navigation (see WebNavigationHandler).
         Blocklists.install(into: config.userContentController, host: nil)
-        if Settings.shared.autoRejectCookies {
-            config.userContentController.addUserScript(CookieConsent.userScript())
-        }
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = Config.desktopUserAgent
