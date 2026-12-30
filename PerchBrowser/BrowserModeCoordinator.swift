@@ -196,17 +196,46 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
         let hasWork = tabManager.liveWebView != nil
             || (Settings.shared.batterySaver && tabManager.liveWebViewCount > 0)
         guard hasWork else { return }
-        // Battery saver pauses media as soon as the browser is hidden, and nothing else waits for the timer.
-        if Settings.shared.batterySaver { tabManager.liveWebView?.pauseAllMediaPlayback {} }
+        // Pauses now when the site is set to pause when hidden, and always under battery saver. Other sites keep
+        // playing; the idle timer below leaves them running while they play media.
+        let pausesHere = Settings.shared.pausesMediaWhenHidden(forHost: tabManager.liveWebView?.url?.host)
+        if pausesHere || Settings.shared.batterySaver { tabManager.liveWebView?.pauseAllMediaPlayback {} }
         guard let interval = Settings.shared.effectiveIdleInterval else { return } // "never"
+        armIdleTimer(after: interval)
+    }
+
+    private func armIdleTimer(after interval: TimeInterval) {
         let timer = Timer(timeInterval: interval, repeats: false) { [weak self] _ in
-            guard let self else { return }
-            self.tabManager.suspendForIdle()
-            if Settings.shared.batterySaver { self.tabManager.releaseBackgroundForMemoryPressure() }
+            self?.idleTimerFired()
         }
         timer.tolerance = 30 // let the system coalesce the wake-up
         RunLoop.main.add(timer, forMode: .common)
         idleTimer = timer
+    }
+
+    /// The hidden browser has been idle for the timeout. A site that keeps playing media is not suspended while the
+    /// media runs; the timer is armed again and checked the next time. Everything else is suspended now.
+    private func idleTimerFired() {
+        idleTimer = nil
+        guard let webView = tabManager.liveWebView,
+              !Settings.shared.batterySaver,
+              !Settings.shared.pausesMediaWhenHidden(forHost: webView.url?.host) else {
+            suspendHiddenTab()
+            return
+        }
+        MediaControls.isPlaying(in: webView) { [weak self, weak webView] playing in
+            guard let self, let webView, !self.isVisible, self.tabManager.liveWebView === webView else { return }
+            if playing, let interval = Settings.shared.effectiveIdleInterval {
+                self.armIdleTimer(after: interval)
+            } else {
+                self.suspendHiddenTab()
+            }
+        }
+    }
+
+    private func suspendHiddenTab() {
+        tabManager.suspendForIdle()
+        if Settings.shared.batterySaver { tabManager.releaseBackgroundForMemoryPressure() }
     }
 
     private func cancelIdleTimer() {
@@ -257,6 +286,7 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
     @objc func zoomOut(_ sender: Any?) { if content.isViewLoaded { content.zoomOut() } }
     @objc func actualSize(_ sender: Any?) { if content.isViewLoaded { content.actualSize() } }
     @objc func savePDF(_ sender: Any?) { if content.isViewLoaded { content.savePDF() } }
+    @objc func togglePictureInPicture(_ sender: Any?) { if content.isViewLoaded { content.togglePictureInPicture() } }
     @objc func printPage(_ sender: Any?) { if content.isViewLoaded { content.printPage() } }
     @objc func openSettings(_ sender: Any?) { showSettings() }
 

@@ -151,6 +151,7 @@ final class Settings {
         static let autoUpdateLists = "perch.autoUpdateLists"
         static let historyRetention = "perch.historyRetention"
         static let blockingOffHosts = "perch.blockingOffHosts"
+        static let mediaPauseHosts = "perch.mediaPauseHosts"
     }
 
     private init() {
@@ -202,9 +203,48 @@ final class Settings {
     /// Session-only per-site exemptions used in Private Mode so private hostnames are never written to UserDefaults.
     private var privateBlockingOffHosts: Set<String> = []
 
-    /// Clears the session-only private-mode blocking exemptions (called when leaving Private Mode).
+    /// Clears the session-only private-mode exemptions (blocking and media) when leaving Private Mode.
     func clearPrivateBlockingOffHosts() {
         privateBlockingOffHosts.removeAll()
+        privateMediaPauseHosts.removeAll()
+    }
+
+    /// Hosts where playing media is paused when the browser is hidden. Every other site keeps playing (the default).
+    /// A host also covers its subdomains.
+    var mediaPauseHosts: [String] {
+        get { defaults.stringArray(forKey: Key.mediaPauseHosts) ?? [] }
+        set { defaults.set(newValue.sorted(), forKey: Key.mediaPauseHosts) }
+    }
+
+    /// Session-only media exemptions used in Private Mode, like `privateBlockingOffHosts`.
+    private var privateMediaPauseHosts: Set<String> = []
+
+    /// Returns the stored host entry that pauses media when hidden for `host` (exact match or parent domain), or nil.
+    func mediaPauseMatch(forHost host: String?) -> String? {
+        guard let host = host?.lowercased(), !host.isEmpty else { return nil }
+        let entries: [String] = privateMode ? Array(privateMediaPauseHosts) : mediaPauseHosts
+        return entries.first { off in host == off || host.hasSuffix("." + off) }
+    }
+
+    /// True when media on `host` (or a parent domain) is paused when the browser is hidden. Default: false.
+    func pausesMediaWhenHidden(forHost host: String?) -> Bool {
+        mediaPauseMatch(forHost: host) != nil
+    }
+
+    /// Sets whether media on `host` is paused when hidden. Turning it back off removes the parent-domain entry too,
+    /// the same as `setBlockingOff`. Private Mode writes only to memory.
+    func setPausesMediaWhenHidden(_ pause: Bool, forHost host: String) {
+        let key = host.lowercased()
+        if privateMode {
+            privateMediaPauseHosts = Self.updatedHostList(privateMediaPauseHosts, key: key, on: pause)
+        } else {
+            mediaPauseHosts = Array(Self.updatedHostList(Set(mediaPauseHosts), key: key, on: pause))
+        }
+    }
+
+    private static func updatedHostList(_ hosts: Set<String>, key: String, on: Bool) -> Set<String> {
+        if on { return hosts.union([key]) }
+        return hosts.filter { !(key == $0 || key.hasSuffix("." + $0)) }
     }
 
     /// Returns the stored host entry that disables blocking for `host` (exact match or parent domain), or nil.

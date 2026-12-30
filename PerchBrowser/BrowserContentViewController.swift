@@ -644,6 +644,44 @@ final class BrowserContentViewController: NSViewController {
         webView.reload()
     }
 
+    /// Per-site: pause media when the browser is hidden, or keep it playing (the default).
+    @objc private func toggleMediaPauseForSite() {
+        guard let host = tabManager.liveWebView?.url?.host, !host.isEmpty else { return }
+        let pauses = Settings.shared.pausesMediaWhenHidden(forHost: host)
+        Settings.shared.setPausesMediaWhenHidden(!pauses, forHost: host)
+    }
+
+    @objc private func togglePictureInPictureFromMenu() { togglePictureInPicture() }
+
+    /// Picture-in-Picture for the page's playing video (⌘⇧P and the ••• menu). Beeps when nothing is playing.
+    func togglePictureInPicture() {
+        guard let webView = tabManager.liveWebView else {
+            NSSound.beep()
+            return
+        }
+        MediaControls.togglePictureInPicture(in: webView) { [weak self] result in
+            switch result {
+            case .entered, .exited:
+                break
+            case .nothingPlaying:
+                NSSound.beep()
+            case .unsupported:
+                self?.showPictureInPictureMessage("This page's video can't be shown in Picture in Picture.")
+            case .failed(let why):
+                self?.showPictureInPictureMessage("Picture in Picture didn't open: \(why)")
+            }
+        }
+    }
+
+    private func showPictureInPictureMessage(_ text: String) {
+        let alert = NSAlert()
+        alert.messageText = "Picture in Picture"
+        alert.informativeText = text
+        host?.modalWillBegin()
+        alert.runModal()
+        host?.modalDidEnd()
+    }
+
     @objc private func togglePrivate() {
         tabManager.setPrivateMode(!Settings.shared.privateMode)
         overlay.hide()
@@ -691,6 +729,23 @@ final class BrowserContentViewController: NSViewController {
             let item = NSMenuItem(title: title, action: #selector(toggleSiteBlocking), keyEquivalent: "")
             item.target = self
             menu.addItem(item)
+        }
+
+        if let webView = tabManager.liveWebView,
+           !tabManager.navigationHandler.isShowingWarning(for: webView),
+           let host = webView.url?.host, !host.isEmpty {
+            let match = s.mediaPauseMatch(forHost: host)
+            let title = match.map { "Keep Media Playing When Hidden on \($0)" } ?? "Pause Media When Hidden on \(host)"
+            let item = NSMenuItem(title: title, action: #selector(toggleMediaPauseForSite), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
+
+        if tabManager.liveWebView != nil {
+            let pip = NSMenuItem(title: "Picture in Picture (⌘⇧P)", action: #selector(togglePictureInPictureFromMenu),
+                                 keyEquivalent: "")
+            pip.target = self
+            menu.addItem(pip)
         }
 
         if let webView = tabManager.liveWebView,
