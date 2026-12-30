@@ -646,16 +646,26 @@ final class BrowserContentViewController: NSViewController {
             case .failure(let error):
                 self?.showError("Could not take the screenshot", error)
             case .success(let image):
-                if let destination {
-                    guard let png = PageScreenshot.pngData(image) else {
-                        self?.showError("Could not save the screenshot", PageScreenshot.CaptureError.unreadablePage)
-                        return
+                DispatchQueue.global(qos: .userInitiated).async {
+                    let png = PageScreenshot.pngData(image)
+                    if let destination {
+                        let writeError: Error?
+                        if let png {
+                            do { try png.write(to: destination); writeError = nil } catch { writeError = error }
+                        } else {
+                            writeError = PageScreenshot.CaptureError.unreadablePage
+                        }
+                        if let writeError {
+                            DispatchQueue.main.async { self?.showError("Could not save the screenshot", writeError) }
+                        }
+                    } else {
+                        DispatchQueue.main.async {
+                            let pasteboard = NSPasteboard.general
+                            pasteboard.clearContents()
+                            pasteboard.writeObjects([image])
+                            if let png { pasteboard.setData(png, forType: .png) }
+                        }
                     }
-                    do { try png.write(to: destination) } catch { self?.showError("Could not save the screenshot", error) }
-                } else {
-                    let pasteboard = NSPasteboard.general
-                    pasteboard.clearContents()
-                    pasteboard.writeObjects([image])
                 }
             }
         }

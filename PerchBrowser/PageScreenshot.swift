@@ -43,10 +43,15 @@ enum PageScreenshot {
             webView.createPDF { result in
                 switch result {
                 case .success(let data):
-                    if let image = image(fromPDF: data) {
-                        completion(.success(image))
-                    } else {
-                        completion(.failure(CaptureError.unreadablePage))
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        let rendered = image(fromPDF: data)
+                        DispatchQueue.main.async {
+                            if let rendered {
+                                completion(.success(rendered))
+                            } else {
+                                completion(.failure(CaptureError.unreadablePage))
+                            }
+                        }
                     }
                 case .failure(let error):
                     completion(.failure(error))
