@@ -86,7 +86,9 @@ enum BlocklistUpdater {
         }
 
         func next(_ remaining: ArraySlice<Blocklists.Category>) {
-            guard generation == runGeneration, Settings.shared.autoUpdateLists else {
+            // A cancelled run must not touch `pendingCompletions`: they may belong to a newer run.
+            guard generation == runGeneration else { return }
+            guard Settings.shared.autoUpdateLists else {
                 finish([])
                 return
             }
@@ -99,7 +101,8 @@ enum BlocklistUpdater {
             }
             fetch(category.upstreamURL) { result in
                 DispatchQueue.main.async {
-                    guard generation == runGeneration, Settings.shared.autoUpdateLists else {
+                    guard generation == runGeneration else { return }
+                    guard Settings.shared.autoUpdateLists else {
                         finish([])
                         return
                     }

@@ -157,6 +157,29 @@ final class BlocklistUpdaterTests: XCTestCase {
         XCTAssertNil(UserDefaults.standard.string(forKey: "perch.blocklistDownloadTag.ads"))
     }
 
+    func testLateResultOfCancelledRunDoesNotFinishTheNewRun() {
+        setEnabled(.trackers, false)
+        setEnabled(.cookieBanners, false)
+        var deliveries: [(Result<Data, Error>) -> Void] = []
+        BlocklistUpdater.fetch = { _, done in deliveries.append(done) }
+
+        BlocklistUpdater.updateEnabled { _ in }            // run 1
+        Settings.shared.autoUpdateLists = false            // OFF cancels run 1
+        BlocklistUpdater.disable()
+        Settings.shared.autoUpdateLists = true             // ON starts run 2
+        var secondFinished = false
+        BlocklistUpdater.updateEnabled { _ in secondFinished = true }
+        XCTAssertEqual(deliveries.count, 2)
+
+        deliveries[0](.success(validList("stale.example")))  // run 1 answers late
+        _ = pump(until: { false }, timeout: 0.2)
+        XCTAssertFalse(secondFinished, "a cancelled run must not finish the newer run")
+        XCTAssertNil(UserDefaults.standard.string(forKey: "perch.blocklistDownloadTag.ads"))
+
+        deliveries[1](.success(validList("fresh.example")))
+        XCTAssertTrue(pump(until: { secondFinished }, timeout: 5))
+    }
+
     func testConcurrentUpdateCallsCoalesceIntoOneRun() {
         setEnabled(.trackers, false)
         setEnabled(.cookieBanners, false)
