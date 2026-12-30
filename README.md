@@ -149,6 +149,8 @@ PerchBrowser/
 ## Privacidad
 
 - **Bloqueo de anuncios, rastreadores y avisos de cookies**: ajustes ▸ Privacidad. Las listas EasyList van incluidas en la app y se convierten a reglas de WebKit al abrir. No hay red de por medio. Los cambios afectan a las páginas que se carguen a partir de ahora.
+- **Rechazo automático de cookies**: ajustes ▸ Privacidad. Pulsa «Rechazar todo» en avisos de cookies de OneTrust, Cookiebot, Didomi y otros que muestren ese botón. Se aplica a las páginas que se carguen a partir de ahora.
+- **Bloqueo por sitio**: en el menú ••• ▸ «Turn Off Blocking for <sitio>» (o «Turn On…» para reactivarlo). Se recuerda y vale también para sus subdominios; la página se recarga.
 - **Solo HTTPS**: `http://` se sube a `https://`. Si HTTPS falla, se muestra una advertencia con **Continuar con HTTP** (válido hasta cerrar la app). `localhost` y las IP no se suben.
 
 ## Navegación dentro de la app
@@ -173,6 +175,8 @@ PerchBrowser/
 
 - El popover no se puede redimensionar (limitación de macOS); para eso existe el modo flotante.
 - Sin favicons, historial/marcadores ni extensiones todavía.
+- No hay contador de elementos bloqueados ni lista de lo bloqueado: WebKit no ofrece esos datos.
+- El rechazo automático no llega a los avisos dentro de shadow DOM ni a los iframes de otro dominio.
 - Las listas de bloqueo vienen incluidas y no se actualizan solas; las reglas que WebKit no puede expresar
   exactamente (scripts de EasyList, `$popup`, `:has-text`…) se omiten, así que bloquean un poco menos.
 - El `.xcodeproj` se escribió a mano. Si Xcode se queja de algo del proyecto, usa `File ▸ New ▸ Project` y

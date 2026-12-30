@@ -147,6 +147,8 @@ final class Settings {
         static let blockTrackers = "perch.blockTrackers"
         static let hideCookieBanners = "perch.hideCookieBanners"
         static let httpsOnly = "perch.httpsOnly"
+        static let autoRejectCookies = "perch.autoRejectCookies"
+        static let blockingOffHosts = "perch.blockingOffHosts"
     }
 
     private init() {
@@ -165,7 +167,33 @@ final class Settings {
             Key.blockTrackers: true,
             Key.hideCookieBanners: true,
             Key.httpsOnly: true,
+            Key.autoRejectCookies: true,
         ])
+    }
+
+    /// Clicks "Reject all" on cookie banners that offer it (see `CookieConsent`).
+    var autoRejectCookies: Bool {
+        get { defaults.bool(forKey: Key.autoRejectCookies) }
+        set { defaults.set(newValue, forKey: Key.autoRejectCookies) }
+    }
+
+    /// Hosts where the user turned content blocking off. A host also covers its subdomains.
+    var blockingOffHosts: [String] {
+        get { defaults.stringArray(forKey: Key.blockingOffHosts) ?? [] }
+        set { defaults.set(newValue.sorted(), forKey: Key.blockingOffHosts) }
+    }
+
+    /// True when blocking is off for `host` or for a parent domain of it (`news.example.com` ⟵ `example.com`).
+    func isBlockingOff(forHost host: String?) -> Bool {
+        guard let host = host?.lowercased(), !host.isEmpty else { return false }
+        return blockingOffHosts.contains { off in host == off || host.hasSuffix("." + off) }
+    }
+
+    func setBlockingOff(_ off: Bool, forHost host: String) {
+        let key = host.lowercased()
+        var hosts = Set(blockingOffHosts)
+        if off { hosts.insert(key) } else { hosts.remove(key) }
+        blockingOffHosts = Array(hosts)
     }
 
     /// Whether a content-blocking category (ads, trackers, cookie banners) is switched on.

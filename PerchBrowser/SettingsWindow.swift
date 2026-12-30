@@ -39,6 +39,7 @@ struct SettingsView: View {
     @AppStorage(Settings.Key.blockTrackers) private var blockTrackers = true
     @AppStorage(Settings.Key.hideCookieBanners) private var hideCookieBanners = true
     @AppStorage(Settings.Key.httpsOnly) private var httpsOnly = true
+    @AppStorage(Settings.Key.autoRejectCookies) private var autoRejectCookies = true
 
     @State private var lastSample: UInt64?
     @State private var lastDelta: String?
@@ -65,6 +66,10 @@ struct SettingsView: View {
                 Toggle("Block trackers", isOn: $blockTrackers)
                 Toggle("Hide cookie banners", isOn: $hideCookieBanners)
                 Toggle("HTTPS-only", isOn: $httpsOnly)
+                Toggle("Reject cookies automatically", isOn: $autoRejectCookies)
+                Text("Clicks \"Reject all\" on cookie banners that offer it. Applies to pages loaded from now on. "
+                     + "Per-site blocking: use the ••• menu on the site.")
+                    .font(.caption).foregroundStyle(.secondary)
                 Text("Filter lists: EasyList, EasyPrivacy and EasyList Cookie, bundled and converted on this Mac. "
                      + "Nothing is downloaded. Changes apply to pages loaded from now on. HTTPS-only upgrades "
                      + "http:// pages and shows a warning instead of loading them unencrypted.")

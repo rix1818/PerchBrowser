@@ -178,8 +178,12 @@ enum WebViewFactory {
                                             forMainFrameOnly: false)
         config.userContentController.addUserScript(fullscreenScript)
 
-        // Content blocking: whichever categories are enabled and already compiled (see `Blocklists`).
-        Blocklists.install(into: config.userContentController)
+        // Content blocking: whichever categories are enabled and already compiled (see `Blocklists`). The rules are
+        // re-chosen for the page's host on each main-frame navigation (see WebNavigationHandler).
+        Blocklists.install(into: config.userContentController, host: nil)
+        if Settings.shared.autoRejectCookies {
+            config.userContentController.addUserScript(CookieConsent.userScript())
+        }
 
         let webView = WKWebView(frame: .zero, configuration: config)
         webView.customUserAgent = Config.desktopUserAgent

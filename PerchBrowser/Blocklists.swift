@@ -37,7 +37,7 @@ enum Blocklists {
     static let didChange = Notification.Name("perch.blocklistsDidChange")
 
     /// Compiled rule lists per category. A category is absent until its rules are ready.
-    private static var compiled: [Category: [WKContentRuleList]] = [:]
+    static var compiled: [Category: [WKContentRuleList]] = [:]
     /// Categories being prepared right now (main queue only).
     private static var preparing: Set<Category> = []
 
@@ -51,14 +51,19 @@ enum Blocklists {
         prepareNext(pending[...])
     }
 
-    /// Makes `controller` apply exactly the enabled categories. Replaces whatever it had before.
-    static func install(into controller: WKUserContentController) {
+    /// Makes `controller` apply the rules for a page on `host`, replacing whatever it had before.
+    static func install(into controller: WKUserContentController, host: String?) {
         controller.removeAllContentRuleLists()
-        for category in Category.allCases where category.isEnabled {
-            for list in compiled[category] ?? [] {
-                controller.add(list)
-            }
+        for list in ruleLists(forHost: host) {
+            controller.add(list)
         }
+    }
+
+    /// The compiled lists that apply to a page on `host`: the enabled categories, or none when the user turned
+    /// blocking off for that site.
+    static func ruleLists(forHost host: String?) -> [WKContentRuleList] {
+        guard !Settings.shared.isBlockingOff(forHost: host) else { return [] }
+        return Category.allCases.filter(\.isEnabled).flatMap { compiled[$0] ?? [] }
     }
 
     /// Called after a category switch changes. Turning a category on prepares it; live pages follow via `didChange`.

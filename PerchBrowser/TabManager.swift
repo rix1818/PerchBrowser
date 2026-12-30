@@ -86,8 +86,12 @@ final class TabManager {
     /// Re-applies the content-blocking rule lists to the web views that already exist. Pages pick up the
     /// change on their next load.
     private func reinstallBlocklists() {
-        if let webView = liveWebView { Blocklists.install(into: webView.configuration.userContentController) }
-        background.values.forEach { Blocklists.install(into: $0.webView.configuration.userContentController) }
+        if let webView = liveWebView {
+            Blocklists.install(into: webView.configuration.userContentController, host: webView.url?.host)
+        }
+        background.values.forEach {
+            Blocklists.install(into: $0.webView.configuration.userContentController, host: $0.webView.url?.host)
+        }
     }
 
     private func restoreFromSettings() {

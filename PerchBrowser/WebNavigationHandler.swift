@@ -116,6 +116,11 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
         if scheme == "http" || scheme == "https" {
             let targetsMainFrame = navigationAction.targetFrame?.isMainFrame ?? true
 
+            // Rules follow the page: a main-frame navigation takes the rules for its host (per-site blocking).
+            if targetsMainFrame, let host = url.host {
+                Blocklists.install(into: webView.configuration.userContentController, host: host)
+            }
+
             // HTTPS-only: a page load over http is upgraded first. Subresources and iframes are left alone.
             // Navigating away from a warning page ends it: its buttons stop working.
             if url != warningBaseURL { warningTargets[ObjectIdentifier(webView)] = nil }
