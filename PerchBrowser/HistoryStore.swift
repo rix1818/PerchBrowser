@@ -36,6 +36,9 @@ enum HistoryRetention: Int, CaseIterable, Identifiable {
 final class HistoryStore {
     static let shared = HistoryStore(path: defaultPath)
 
+    /// Posted on the main queue whenever visits are added, pruned, or cleared.
+    static let didChange = Notification.Name("perch.historyDidChange")
+
     struct Entry: Identifiable, Equatable {
         let id: Int64
         let url: String
@@ -63,6 +66,10 @@ final class HistoryStore {
         self.path = path
     }
 
+    deinit {
+        if let db { sqlite3_close_v2(db) }
+    }
+
     // MARK: Writing
 
     /// Records a visit to `url`, unless the user is in Private Mode, has turned history off, or the URL is not a web
@@ -81,6 +88,7 @@ final class HistoryStore {
             }
             insert(url: text, title: title, at: date)
             pruneIfDue(retention, now: date)
+            notifyDidChange()
         }
     }
 
@@ -88,6 +96,7 @@ final class HistoryStore {
     /// Main thread only (called when the setting changes, and at launch).
     func applyRetention(_ retention: HistoryRetention) {
         queue.async { [self] in
+            guard db != nil || FileManager.default.fileExists(atPath: path.path) else { return }
             open()
             if retention == .off {
                 deleteAll()
@@ -95,14 +104,23 @@ final class HistoryStore {
                 prune(retention, now: Date())
             }
             lastPrune = Date()
+            notifyDidChange()
         }
     }
 
     /// Removes the whole history.
     func clear() {
         queue.async { [self] in
+            guard db != nil || FileManager.default.fileExists(atPath: path.path) else { return }
             open()
             deleteAll()
+            notifyDidChange()
+        }
+    }
+
+    private func notifyDidChange() {
+        DispatchQueue.main.async {
+            NotificationCenter.default.post(name: Self.didChange, object: self)
         }
     }
 
@@ -131,6 +149,7 @@ final class HistoryStore {
             db = nil
             return
         }
+        sqlite3_busy_timeout(db, 2_000)
         execute("PRAGMA journal_mode = WAL")
         execute("CREATE TABLE IF NOT EXISTS visits (id INTEGER PRIMARY KEY, url TEXT NOT NULL, title TEXT NOT NULL, "
                 + "visited_at REAL NOT NULL)")
@@ -144,11 +163,21 @@ final class HistoryStore {
         return stmt
     }
 
-    private func execute(_ sql: String, bind: (OpaquePointer) -> Void = { _ in }) {
-        guard let stmt = statement(sql) else { return }
+    @discardableResult
+    private func execute(_ sql: String, bind: (OpaquePointer) -> Void = { _ in }) -> Bool {
+        guard let stmt = statement(sql) else { return false }
         defer { sqlite3_finalize(stmt) }
         bind(stmt)
-        _ = sqlite3_step(stmt)
+        return sqlite3_step(stmt) == SQLITE_DONE
+    }
+
+    private func inTransaction(_ body: () -> Bool) {
+        guard execute("BEGIN IMMEDIATE") else { return }
+        if body() {
+            execute("COMMIT")
+        } else {
+            execute("ROLLBACK")
+        }
     }
 
     private func bindText(_ stmt: OpaquePointer, _ index: Int32, _ value: String) {
@@ -156,18 +185,19 @@ final class HistoryStore {
     }
 
     private func insert(url: String, title: String, at date: Date) {
-        execute("INSERT INTO visits (url, title, visited_at) VALUES (?1, ?2, ?3)") { s in
-            self.bindText(s, 1, url)
-            self.bindText(s, 2, title)
-            _ = sqlite3_bind_double(s, 3, date.timeIntervalSince1970)
-        }
-        guard let db else { return }
-        let id = sqlite3_last_insert_rowid(db)
-        // The search index is kept in step with the visits table: same rowid.
-        execute("INSERT INTO visits_fts (rowid, title, url) VALUES (?1, ?2, ?3)") { s in
-            _ = sqlite3_bind_int64(s, 1, id)
-            self.bindText(s, 2, title)
-            self.bindText(s, 3, url)
+        inTransaction {
+            guard execute("INSERT INTO visits (url, title, visited_at) VALUES (?1, ?2, ?3)", bind: { s in
+                self.bindText(s, 1, url)
+                self.bindText(s, 2, title)
+                _ = sqlite3_bind_double(s, 3, date.timeIntervalSince1970)
+            }), let db else { return false }
+            let id = sqlite3_last_insert_rowid(db)
+            // The search index is kept in step with the visits table: same rowid.
+            return execute("INSERT INTO visits_fts (rowid, title, url) VALUES (?1, ?2, ?3)", bind: { s in
+                _ = sqlite3_bind_int64(s, 1, id)
+                self.bindText(s, 2, title)
+                self.bindText(s, 3, url)
+            })
         }
     }
 
@@ -187,17 +217,21 @@ final class HistoryStore {
     private func prune(_ retention: HistoryRetention, now: Date) {
         guard let days = retention.maximumAgeDays else { return }
         let cutoff = now.addingTimeInterval(-Double(days) * 86_400).timeIntervalSince1970
-        execute("DELETE FROM visits_fts WHERE rowid IN (SELECT id FROM visits WHERE visited_at < ?1)") { s in
-            _ = sqlite3_bind_double(s, 1, cutoff)
-        }
-        execute("DELETE FROM visits WHERE visited_at < ?1") { s in
-            _ = sqlite3_bind_double(s, 1, cutoff)
+        inTransaction {
+            let ftsOK = execute("DELETE FROM visits_fts WHERE rowid IN (SELECT id FROM visits WHERE visited_at < ?1)") { s in
+                _ = sqlite3_bind_double(s, 1, cutoff)
+            }
+            let visitsOK = execute("DELETE FROM visits WHERE visited_at < ?1") { s in
+                _ = sqlite3_bind_double(s, 1, cutoff)
+            }
+            return ftsOK && visitsOK
         }
     }
 
     private func deleteAll() {
-        execute("DELETE FROM visits_fts")
-        execute("DELETE FROM visits")
+        inTransaction {
+            execute("DELETE FROM visits_fts") && execute("DELETE FROM visits")
+        }
     }
 
     private func fetch(_ query: String, limit: Int) -> [Entry] {

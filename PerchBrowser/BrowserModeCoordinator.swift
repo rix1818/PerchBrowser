@@ -264,10 +264,16 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
         settingsWindow.show()
     }
 
-    /// Opens the History window. Picking an entry opens it in a new tab.
+    /// Opens the History window. Picking an entry opens it in a new tab and reveals the browser.
     func showHistory() {
         historyWindow.show { [weak self] url in
-            self?.content.openInNewTab(url)
+            guard let self else { return }
+            self.content.openInNewTab(url)
+            if self.isFloating {
+                self.showFloating(focusAddress: false)
+            } else if !self.popover.isShown {
+                self.showPopover(focusAddress: false)
+            }
         }
     }
 

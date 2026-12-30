@@ -65,6 +65,7 @@ struct HistoryView: View {
         .searchable(text: $query, placement: .toolbar, prompt: "Search history")
         .onChange(of: query) { _, _ in reload() }
         .onAppear(perform: reload)
+        .onReceive(NotificationCenter.default.publisher(for: HistoryStore.didChange)) { _ in reload() }
         .overlay {
             if entries.isEmpty {
                 Text(query.isEmpty ? "No history yet" : "No matches")
@@ -74,8 +75,11 @@ struct HistoryView: View {
     }
 
     private func reload() {
-        HistoryStore.shared.search(query) { results in
-            entries = results
+        let requested = query
+        HistoryStore.shared.search(requested) { results in
+            if query == requested {
+                entries = results
+            }
         }
     }
 }

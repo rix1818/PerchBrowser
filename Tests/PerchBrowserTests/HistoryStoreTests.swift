@@ -47,6 +47,17 @@ final class HistoryStoreTests: XCTestCase {
         store.recordVisit(url: URL(string: "https://quotes.test/a")!, title: "She said \"hi\" AND left")
         XCTAssertEqual(results("\"hi\"").count, 1, "quotes in the query are literal")
         XCTAssertTrue(results("NOT *").isEmpty, "operators are plain words, not FTS syntax")
+        XCTAssertTrue(results("???").isEmpty, "punctuation-only queries do not break FTS5")
+        XCTAssertTrue(results("---").isEmpty, "hyphen-only queries do not break FTS5")
+    }
+
+    func testRetentionAndClearDoNotCreateDatabaseWhenUnused() {
+        store.applyRetention(.off)
+        store.clear()
+        // Drain the serial queue by running a short wait on the main run loop.
+        _ = pump(until: { false }, timeout: 0.1)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path),
+                       "unused history store must stay lazy when no visits were ever recorded")
     }
 
     func testRepeatedLoadOfSameURLIsOneVisit() {

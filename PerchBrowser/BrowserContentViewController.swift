@@ -873,7 +873,10 @@ final class BrowserContentViewController: NSViewController {
         alert.informativeText = "This removes every recorded visit. It cannot be undone."
         alert.addButton(withTitle: "Clear History")
         alert.addButton(withTitle: "Cancel")
-        if alert.runModal() == .alertFirstButtonReturn {
+        host?.modalWillBegin()
+        let response = alert.runModal()
+        host?.modalDidEnd()
+        if response == .alertFirstButtonReturn {
             HistoryStore.shared.clear()
         }
     }
