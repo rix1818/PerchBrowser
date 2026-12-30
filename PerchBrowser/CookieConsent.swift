@@ -3,10 +3,12 @@ import WebKit
 /// Automatic "Reject all" for cookie banners.
 ///
 /// The script clicks a reject button only when it is sure: either a known consent platform's reject button
-/// (OneTrust, Cookiebot, Didomi, Usercentrics), or a visible button whose label says to reject, inside an element that
-/// looks like a consent dialog (Quantcast, TrustArc and others use these labels). It clicks at most once per page and
-/// only during a short window after load, so it never keeps poking at a page. Usercentrics renders in an open shadow
-/// root, which the script searches and watches. Closed shadow roots and cross-origin iframes are out of reach.
+/// (OneTrust, Cookiebot, Didomi, Usercentrics, TrustArc), or a visible button whose label says to reject, inside an
+/// element that looks like a consent dialog (Quantcast, TrustArc and others use these labels). Some platforms keep the
+/// reject choice in a preferences dialog (TrustArc on ibm.com): for those, the script clicks the known "More options"
+/// button once, then looks again. It clicks at most once per page and only during a short window after load, so it
+/// never keeps poking at a page. Usercentrics and TrustArc render in open shadow roots, which the script searches and
+/// watches. Closed shadow roots and cross-origin iframes are out of reach.
 enum CookieConsent {
     /// Reject buttons of common consent-management platforms.
     static let knownRejectSelectors = [
@@ -14,14 +16,25 @@ enum CookieConsent {
         "#CybotCookiebotDialogBodyLevelButtonLevelOptinDeclineAll",  // Cookiebot
         "#CybotCookiebotDialogBodyButtonDecline",                    // Cookiebot
         "#didomi-notice-disagree-button",                            // Didomi
-        "[data-testid=\"uc-deny-all-button\"]",                      // Usercentrics (current)
+        "#truste-consent-required",                                  // TrustArc ("Reject Optional")
+        ".uc-deny-button",                                           // Usercentrics (current: aside#usercentrics-cmp-ui)
+        "[data-testid=\"uc-deny-all-button\"]",                      // Usercentrics (earlier)
         "#uc-btn-deny-banner",                                       // Usercentrics (earlier)
     ]
 
+    /// Buttons that open a preferences dialog holding the reject choice. Clicked at most once per page.
+    static let knownExpandSelectors = [
+        "#truste-show-consent",                                      // TrustArc (ibm.com): "More options"
+    ]
+
+    /// Elements whose open shadow roots hold consent UI: Usercentrics, and the TrustArc preferences dialog.
+    static let shadowHostSelector = "[id*=\"usercentrics\" i], [class*=\"truste_popframe\" i]"
+
     /// Labels that mean "reject all" (compared case-insensitively, whitespace collapsed).
+    /// "Accept required" keeps only required cookies: the reject-all choice in TrustArc's preferences dialog.
     static let rejectLabels = [
-        "reject all", "reject all cookies", "decline all", "deny all", "disagree",
-        "only necessary cookies", "necessary cookies only", "continue without accepting",
+        "reject all", "reject all cookies", "decline all", "deny all", "deny", "disagree", "reject optional",
+        "accept required", "only necessary cookies", "necessary cookies only", "continue without accepting",
     ]
 
     /// How long after load the script keeps watching for a banner (banners often appear late).
@@ -34,9 +47,12 @@ enum CookieConsent {
           window.__perchConsent = true;
 
           var KNOWN = \(jsArray(knownRejectSelectors));
+          var EXPAND = \(jsArray(knownExpandSelectors));
+          var HOSTS = '\(shadowHostSelector)';
           var LABEL = \(labelPattern);
           var CONTAINER = /cookie|consent|gdpr|privacy|cmp|banner|truste/i;
           var done = false;
+          var expanded = false;
           var observer = null;
           var pending = null;
 
@@ -45,8 +61,9 @@ enum CookieConsent {
             return r.width > 0 && r.height > 0;
           }
 
+          // Walks up to the document, and out of shadow roots to their hosts, looking for a consent-like element.
           function insideConsentDialog(el) {
-            for (var n = el; n && n !== document.body; n = n.parentElement) {
+            for (var n = el; n && n !== document.body; n = n.parentElement || (n.parentNode && n.parentNode.host) || null) {
               var tag = (n.id || '') + ' ' + (typeof n.className === 'string' ? n.className : '');
               if (CONTAINER.test(tag) || n.getAttribute('role') === 'dialog' || n.getAttribute('aria-modal') === 'true') {
                 return true;
@@ -55,10 +72,10 @@ enum CookieConsent {
             return false;
           }
 
-          // The document, plus the open shadow roots of Usercentrics hosts.
+          // The document, plus the open shadow roots of consent hosts.
           function scopes() {
             var list = [document];
-            var hosts = document.querySelectorAll('[id*="usercentrics" i]');
+            var hosts = document.querySelectorAll(HOSTS);
             for (var h = 0; h < hosts.length; h++) {
               if (hosts[h].shadowRoot) { list.push(hosts[h].shadowRoot); }
             }
@@ -73,31 +90,50 @@ enum CookieConsent {
             }
           }
 
-          function reject() {
-            if (done) { return; }
-            var target = null;
-            var list = scopes();
-            for (var s = 0; s < list.length && !target; s++) {
-              for (var i = 0; i < KNOWN.length && !target; i++) {
-                var el = list[s].querySelector(KNOWN[i]);
-                if (el && !el.disabled) { target = el; }
+          // The first match of any selector in any scope, skipping disabled elements.
+          function findKnown(list, selectors) {
+            for (var s = 0; s < list.length; s++) {
+              for (var i = 0; i < selectors.length; i++) {
+                var el = list[s].querySelector(selectors[i]);
+                if (el && !el.disabled) { return el; }
               }
             }
-            if (!target) {
-              var candidates = document.querySelectorAll('button, [role="button"], input[type="button"], input[type="submit"]');
-              for (var j = 0; j < candidates.length && !target; j++) {
+            return null;
+          }
+
+          // A visible button with a reject label, inside a consent-like element, in any scope.
+          function findByLabel(list) {
+            for (var s = 0; s < list.length; s++) {
+              var candidates = list[s].querySelectorAll('button, [role="button"], input[type="button"], input[type="submit"]');
+              for (var j = 0; j < candidates.length; j++) {
                 var b = candidates[j];
                 var label = ((b.textContent || '') || b.value || '').replace(/\\s+/g, ' ').trim();
-                if (LABEL.test(label) && visible(b) && insideConsentDialog(b)) { target = b; }
+                if (LABEL.test(label) && visible(b) && insideConsentDialog(b)) { return b; }
               }
             }
+            return null;
+          }
+
+          function reject() {
+            if (done) { return; }
+            var list = scopes();
+            var target = findKnown(list, KNOWN) || findByLabel(list);
             if (target) {
               done = true;
               if (observer) { observer.disconnect(); observer = null; }
               target.click();
-            } else {
-              watchShadowRoots();
+              return;
             }
+            if (!expanded) {
+              var more = findKnown(list, EXPAND);
+              if (more) {
+                expanded = true;
+                more.click();
+                // The dialog may appear by changing attributes, which the observer does not watch, so look again.
+                setTimeout(scheduleReject, 400);
+              }
+            }
+            watchShadowRoots();
           }
 
           function scheduleReject() {
