@@ -1,31 +1,32 @@
 import AppKit
 import SwiftUI
 
-/// One row in the quick switcher: an open tab, or a page from history.
+/// One row in the quick switcher: an open tab, a favorite, or a page from history.
 struct QuickSwitcherItem: Identifiable, Equatable {
     enum Target: Equatable {
         case tab(Int)
         case page(URL)
     }
-
     let id: String
     let target: Target
     let title: String
     /// The URL, shown under the title.
     let subtitle: String
     let isOpenTab: Bool
+    var isFavorite: Bool = false
 }
 
 enum QuickSwitcherSearch {
-    /// Open tabs first, then history. An empty query lists them in that order. Otherwise rows are ranked by fuzzy
-    /// score over title and URL, with a small boost for open tabs. A history page that is already open in a tab is
-    /// left out, so each page appears once.
-    static func rank(query: String, tabs: [QuickSwitcherItem], history: [QuickSwitcherItem],
-                     limit: Int = 50) -> [QuickSwitcherItem] {
+    /// Open tabs first, then favorites, then history. An empty query lists them in that order. Otherwise rows are
+    /// ranked by fuzzy score over title and URL, with a boost for open tabs and a smaller one for favorites. Each URL
+    /// appears once: a page already open in a tab, or saved as a favorite, is left out of the lower sources.
+    static func rank(query: String, tabs: [QuickSwitcherItem], favorites: [QuickSwitcherItem] = [],
+                     history: [QuickSwitcherItem], limit: Int = 50) -> [QuickSwitcherItem] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
         var seen = Set(tabs.map(\.subtitle).filter { !$0.isEmpty })
+        let saved = favorites.filter { !$0.subtitle.isEmpty && seen.insert($0.subtitle).inserted }
         let pages = history.filter { !$0.subtitle.isEmpty && seen.insert($0.subtitle).inserted }
-        let candidates = tabs + pages
+        let candidates = tabs + saved + pages
 
         if trimmed.isEmpty {
             return Array(candidates.prefix(limit))
@@ -34,7 +35,8 @@ enum QuickSwitcherSearch {
         var scored: [(item: QuickSwitcherItem, score: Int, order: Int)] = []
         for (order, item) in candidates.enumerated() {
             guard let score = FuzzyMatch.score(trimmed, in: item.title + " " + item.subtitle) else { continue }
-            scored.append((item, score + (item.isOpenTab ? 5 : 0), order))
+            let boost = item.isOpenTab ? 5 : (item.isFavorite ? 3 : 0)
+            scored.append((item, score + boost, order))
         }
         scored.sort { lhs, rhs in
             lhs.score != rhs.score ? lhs.score > rhs.score : lhs.order < rhs.order
@@ -43,20 +45,22 @@ enum QuickSwitcherSearch {
     }
 }
 
-/// The switcher's contents: a search field over the open tabs and recent history. Reads the 500 most recent history
-/// entries once when it opens, then filters them in memory, so typing never waits on the database.
+/// The switcher's contents: a search field over open tabs, favorites and recent history. Reads the 500 most recent
+/// history entries and the favorites once when it opens, then filters them in memory, so typing never waits on the
+/// database.
 struct QuickSwitcherView: View {
     let tabs: [QuickSwitcherItem]
     let onPick: (QuickSwitcherItem) -> Void
     let onDismiss: () -> Void
 
     @State private var query = ""
+    @State private var favorites: [QuickSwitcherItem] = []
     @State private var pages: [QuickSwitcherItem] = []
     @State private var selection: String?
     @FocusState private var fieldFocused: Bool
 
     private var results: [QuickSwitcherItem] {
-        QuickSwitcherSearch.rank(query: query, tabs: tabs, history: pages)
+        QuickSwitcherSearch.rank(query: query, tabs: tabs, favorites: favorites, history: pages)
     }
 
     var body: some View {
@@ -79,8 +83,8 @@ struct QuickSwitcherView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         HStack {
                             Text(item.title).lineLimit(1)
-                            if item.isOpenTab {
-                                Text("Open tab")
+                            if let badge = badge(for: item) {
+                                Text(badge)
                                     .font(.caption2)
                                     .padding(.horizontal, 5)
                                     .padding(.vertical, 1)
@@ -115,11 +119,26 @@ struct QuickSwitcherView: View {
         .frame(width: 560, height: 380)
         .onAppear {
             fieldFocused = true
+            loadFavorites()
             selection = results.first?.id
             loadPages()
         }
         .onChange(of: query) { _, _ in
             selection = results.first?.id
+        }
+    }
+
+    private func badge(for item: QuickSwitcherItem) -> String? {
+        if item.isOpenTab { return "Open tab" }
+        if item.isFavorite { return "Favorite" }
+        return nil
+    }
+
+    private func loadFavorites() {
+        favorites = FavoritesStore.shared.all.compactMap { fav in
+            guard let url = URL(string: fav.url) else { return nil }
+            return QuickSwitcherItem(id: "favorite-\(fav.id.uuidString)", target: .page(url), title: fav.title,
+                                     subtitle: fav.url, isOpenTab: false, isFavorite: true)
         }
     }
 
