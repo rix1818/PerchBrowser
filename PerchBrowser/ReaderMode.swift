@@ -176,6 +176,7 @@ final class ReaderOverlayView: NSView, WKNavigationDelegate {
         config.websiteDataStore = .nonPersistent()
         webView = WKWebView(frame: .zero, configuration: config)
         super.init(frame: .zero)
+        wantsLayer = true
 
         webView.navigationDelegate = self
         webView.translatesAutoresizingMaskIntoConstraints = false
@@ -207,18 +208,37 @@ final class ReaderOverlayView: NSView, WKNavigationDelegate {
         bar.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
         bar.translatesAutoresizingMaskIntoConstraints = false
 
+        let separator = NSBox()
+        separator.boxType = .separator
+        separator.translatesAutoresizingMaskIntoConstraints = false
+
         addSubview(bar)
+        addSubview(separator)
         addSubview(webView)
         NSLayoutConstraint.activate([
             bar.leadingAnchor.constraint(equalTo: leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: trailingAnchor),
             bar.topAnchor.constraint(equalTo: topAnchor),
+            separator.leadingAnchor.constraint(equalTo: leadingAnchor),
+            separator.trailingAnchor.constraint(equalTo: trailingAnchor),
+            separator.topAnchor.constraint(equalTo: bar.bottomAnchor),
             webView.leadingAnchor.constraint(equalTo: leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: trailingAnchor),
-            webView.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            webView.topAnchor.constraint(equalTo: separator.bottomAnchor),
             webView.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
         updateSizeButtons()
+    }
+
+    override var wantsUpdateLayer: Bool { true }
+
+    override func updateLayer() {
+        layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+    }
+
+    /// Stops any in-flight image fetches before the overlay is removed.
+    func stopLoading() {
+        webView.stopLoading()
     }
 
     required init?(coder: NSCoder) {

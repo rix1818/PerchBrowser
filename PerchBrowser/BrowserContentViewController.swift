@@ -831,6 +831,7 @@ final class BrowserContentViewController: NSViewController {
     private func closeReaderMode() {
         guard let reader = readerOverlay else { return }
         readerOverlay = nil
+        reader.stopLoading()
         reader.removeFromSuperview()
         if let webView = tabManager.liveWebView { view.window?.makeFirstResponder(webView) }
     }
@@ -1293,6 +1294,7 @@ extension BrowserContentViewController: TabManagerDelegate {
 
 extension BrowserContentViewController: WebNavigationHandlerDelegate {
     func navigationHandlerDidStartNavigation() {
+        closeReaderMode()
         if !overlay.isHidden { overlay.hide() }
     }
 
