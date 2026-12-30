@@ -8,6 +8,8 @@ protocol BrowserHost: AnyObject {
     var isHotKeyRegistered: Bool { get }
     func showSettings()
     func showHistory()
+    /// Opens the custom CSS and JavaScript editor for `host`. `onSave` runs when the user saves.
+    func showSiteStyles(for host: String, onSave: @escaping (SiteStyle) -> Void)
     func tearOff()
     func dock()
     func settingsDidChange()
@@ -731,6 +733,22 @@ final class BrowserContentViewController: NSViewController {
 
     @objc private func togglePictureInPictureFromMenu() { togglePictureInPicture() }
 
+    /// Opens the custom CSS and JavaScript editor for the current page's host.
+    @objc private func editSiteStyles() {
+        guard let host = tabManager.liveWebView?.url?.host, !host.isEmpty else { return }
+        self.host?.showSiteStyles(for: host) { [weak self] style in
+            self?.applySiteStyle(style, forHost: host)
+        }
+    }
+
+    /// Saves the style and, when the page on screen is that host, reinstalls its scripts and reloads it.
+    private func applySiteStyle(_ style: SiteStyle, forHost host: String) {
+        SiteStyleStore.shared.setStyle(style, forHost: host)
+        guard let webView = tabManager.liveWebView, webView.url?.host?.lowercased() == host.lowercased() else { return }
+        WebViewFactory.installUserScripts(into: webView.configuration.userContentController, host: host)
+        webView.reload()
+    }
+
     /// Picture-in-Picture for the page's playing video (⌘⇧P and the ••• menu). Beeps when nothing is playing.
     func togglePictureInPicture() {
         guard let webView = tabManager.liveWebView else {
@@ -815,6 +833,14 @@ final class BrowserContentViewController: NSViewController {
             let match = s.mediaPauseMatch(forHost: host)
             let title = match.map { "Keep Media Playing When Hidden on \($0)" } ?? "Pause Media When Hidden on \(host)"
             let item = NSMenuItem(title: title, action: #selector(toggleMediaPauseForSite), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
+
+        if let host = tabManager.liveWebView?.url?.host, !host.isEmpty,
+           let webView = tabManager.liveWebView, !tabManager.navigationHandler.isShowingWarning(for: webView) {
+            let item = NSMenuItem(title: "Custom CSS & JavaScript for \(host)…",
+                                  action: #selector(editSiteStyles), keyEquivalent: "")
             item.target = self
             menu.addItem(item)
         }

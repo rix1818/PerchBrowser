@@ -88,11 +88,13 @@ final class TabManager {
     private func reinstallBlocklists() {
         if let webView = liveWebView {
             Blocklists.install(into: webView.configuration.userContentController, host: webView.url?.host)
-            WebViewFactory.installUserScripts(into: webView.configuration.userContentController)
+            WebViewFactory.installUserScripts(into: webView.configuration.userContentController,
+                                              host: webView.url?.host)
         }
         background.values.forEach {
             Blocklists.install(into: $0.webView.configuration.userContentController, host: $0.webView.url?.host)
-            WebViewFactory.installUserScripts(into: $0.webView.configuration.userContentController)
+            WebViewFactory.installUserScripts(into: $0.webView.configuration.userContentController,
+                                              host: $0.webView.url?.host)
         }
     }
 

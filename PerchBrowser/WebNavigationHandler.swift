@@ -58,9 +58,10 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
     private(set) var recentDownloads: [URL] = []
     private let maxRecentDownloads = 5
 
-    /// Last host whose blocklists were installed on each web view, to skip reinstalling on same-host clicks.
+    /// Last host whose blocklists and custom scripts were installed on each web view, to skip reinstalling on
+    /// same-host navigations.
     /// Weak keys: a new web view never inherits an entry from a freed one.
-    private let installedBlockingHost = NSMapTable<WKWebView, NSString>.weakToStrongObjects()
+    private let installedHost = NSMapTable<WKWebView, NSString>.weakToStrongObjects()
 
     /// Only a real .app bundle can post notifications; under `swift run` / tests this stays nil.
     private lazy var notifier: DownloadNotifier? =
@@ -127,9 +128,10 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
             // Rules follow the page: a main-frame navigation takes the rules for its host (per-site blocking).
             if targetsMainFrame, let host = url.host {
                 let lower = host.lowercased()
-                if installedBlockingHost.object(forKey: webView) as String? != lower {
-                    installedBlockingHost.setObject(lower as NSString, forKey: webView)
+                if installedHost.object(forKey: webView) as String? != lower {
+                    installedHost.setObject(lower as NSString, forKey: webView)
                     Blocklists.install(into: webView.configuration.userContentController, host: host)
+                    WebViewFactory.installUserScripts(into: webView.configuration.userContentController, host: host)
                 }
             }
 
