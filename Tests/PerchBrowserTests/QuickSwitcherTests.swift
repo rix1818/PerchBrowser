@@ -54,6 +54,16 @@ final class QuickSwitcherSearchTests: XCTestCase {
         XCTAssertEqual(ids, ["tab-0", "page-8"])
     }
 
+    func testDuplicateHistoryURLsAppearOnce() {
+        let history = [
+            page("Docs (newest)", "https://docs.test/", id: 10),
+            page("Other", "https://other.test/", id: 9),
+            page("Docs (older)", "https://docs.test/", id: 8),
+        ]
+        let ids = QuickSwitcherSearch.rank(query: "", tabs: [], history: history).map(\.id)
+        XCTAssertEqual(ids, ["page-10", "page-9"])
+    }
+
     func testQueryRanksByFuzzyScoreWithOpenTabBoost() {
         let tabs = [tab("Swift Guide", "https://guide.test/", index: 0)]
         let history = [page("Swift Guide", "https://guide.test/", id: 1),       // same page, already open: dropped

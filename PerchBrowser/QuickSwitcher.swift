@@ -23,8 +23,8 @@ enum QuickSwitcherSearch {
     static func rank(query: String, tabs: [QuickSwitcherItem], history: [QuickSwitcherItem],
                      limit: Int = 50) -> [QuickSwitcherItem] {
         let trimmed = query.trimmingCharacters(in: .whitespaces)
-        let openURLs = Set(tabs.map(\.subtitle))
-        let pages = history.filter { !openURLs.contains($0.subtitle) }
+        var seen = Set(tabs.map(\.subtitle).filter { !$0.isEmpty })
+        let pages = history.filter { !$0.subtitle.isEmpty && seen.insert($0.subtitle).inserted }
         let candidates = tabs + pages
 
         if trimmed.isEmpty {
@@ -74,41 +74,48 @@ struct QuickSwitcherView: View {
                     return .handled
                 }
             Divider()
-            List(results, selection: $selection) { item in
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack {
-                        Text(item.title).lineLimit(1)
-                        if item.isOpenTab {
-                            Text("Open tab")
-                                .font(.caption2)
-                                .padding(.horizontal, 5)
-                                .padding(.vertical, 1)
-                                .background(.quaternary, in: Capsule())
+            ScrollViewReader { proxy in
+                List(results, selection: $selection) { item in
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack {
+                            Text(item.title).lineLimit(1)
+                            if item.isOpenTab {
+                                Text("Open tab")
+                                    .font(.caption2)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 1)
+                                    .background(.quaternary, in: Capsule())
+                            }
                         }
+                        Text(item.subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
                     }
-                    Text(item.subtitle)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
+                    .id(item.id)
+                    .contentShape(Rectangle())
+                    .onTapGesture {
+                        selection = item.id
+                        onPick(item)
+                    }
                 }
-                .contentShape(Rectangle())
-                .onTapGesture {
-                    selection = item.id
-                    onPick(item)
+                .listStyle(.plain)
+                .onChange(of: selection) { _, id in
+                    if let id { proxy.scrollTo(id) }
                 }
-            }
-            .listStyle(.plain)
-            .overlay {
-                if results.isEmpty {
-                    Text(query.isEmpty ? "No open tabs or history yet" : "No matches")
-                        .foregroundStyle(.secondary)
+                .overlay {
+                    if results.isEmpty {
+                        Text(query.isEmpty ? "No open tabs or history yet" : "No matches")
+                            .foregroundStyle(.secondary)
+                    }
                 }
             }
         }
         .frame(width: 560, height: 380)
         .onAppear {
             fieldFocused = true
+            selection = results.first?.id
             loadPages()
         }
         .onChange(of: query) { _, _ in
@@ -117,6 +124,7 @@ struct QuickSwitcherView: View {
     }
 
     private func loadPages() {
+        guard !Settings.shared.privateMode else { return }
         HistoryStore.shared.search("", limit: 500) { entries in
             pages = entries.compactMap { entry in
                 guard let url = URL(string: entry.url) else { return nil }
@@ -170,7 +178,7 @@ final class QuickSwitcherController: NSObject, NSWindowDelegate {
         p.contentViewController = hosting
         p.delegate = self
         p.setContentSize(NSSize(width: 560, height: 380))
-        if let frame = NSScreen.main?.visibleFrame {
+        if let frame = (NSScreen.main ?? NSScreen.screens.first)?.visibleFrame {
             p.setFrameTopLeftPoint(NSPoint(x: frame.midX - 280, y: frame.maxY - frame.height / 5))
         }
         NSApp.activate(ignoringOtherApps: true)
