@@ -27,6 +27,12 @@
 		4E8F372CB7F2B81A77E29D85 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 32BB636196F91ED59D7A4919 /* Assets.xcassets */; };
 		75FF05DD925E16030EDABA27 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = B4A03874D6D8D076AE54B62C /* AppIcon.icon */; };
 		E7E1497D969F336AB9A03EAC /* LoginItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BE379902256A03F3740632B /* LoginItem.swift */; };
+		09390146881F885644ED20C1 /* ABPConverter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F70FF9107DA7AFDEDAAC96F /* ABPConverter.swift */; };
+		2D0874CF63CCEEE975001D6C /* Blocklists.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4122D4D07B818C391A19F6F /* Blocklists.swift */; };
+		AAE0FF3A5D6B4A43DA2EC93F /* easylist.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7F5C51B6C5F92F9AAB5E3767 /* easylist.txt */; };
+		F57831308A6B2E687FDE419A /* easyprivacy.txt in Resources */ = {isa = PBXBuildFile; fileRef = 82F8C48DCB7A0795C34371FD /* easyprivacy.txt */; };
+		ECF4651D16F8607647476D29 /* easylist-cookie.txt in Resources */ = {isa = PBXBuildFile; fileRef = D84839E7C8788B70EE9D9599 /* easylist-cookie.txt */; };
+		134EA32C2CA90BC7E771EE5D /* NOTICE.txt in Resources */ = {isa = PBXBuildFile; fileRef = D64B9CADDA24C22E9457F77E /* NOTICE.txt */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -53,6 +59,12 @@
 		DF56A81F6C35A89FD50C8B5E /* PerchBrowser.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PerchBrowser.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		B4A03874D6D8D076AE54B62C /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = folder.iconcomposer.icon; path = AppIcon.icon; sourceTree = "<group>"; };
 		8BE379902256A03F3740632B /* LoginItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LoginItem.swift; sourceTree = "<group>"; };
+		0F70FF9107DA7AFDEDAAC96F /* ABPConverter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ABPConverter.swift; sourceTree = "<group>"; };
+		C4122D4D07B818C391A19F6F /* Blocklists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Blocklists.swift; sourceTree = "<group>"; };
+		7F5C51B6C5F92F9AAB5E3767 /* easylist.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = easylist.txt; sourceTree = "<group>"; };
+		82F8C48DCB7A0795C34371FD /* easyprivacy.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = easyprivacy.txt; sourceTree = "<group>"; };
+		D84839E7C8788B70EE9D9599 /* easylist-cookie.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = easylist-cookie.txt; sourceTree = "<group>"; };
+		D64B9CADDA24C22E9457F77E /* NOTICE.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = NOTICE.txt; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -77,6 +89,9 @@
 		CA452AC6DB53E1C10D6D7F5F /* PerchBrowser */ = {
 			isa = PBXGroup;
 			children = (
+				0F70FF9107DA7AFDEDAAC96F /* ABPConverter.swift */,
+				C4122D4D07B818C391A19F6F /* Blocklists.swift */,
+				4BD2FECFC9277E4DCCF3D28B /* Blocklists */,
 				B97F53879370B1587F84EE79 /* main.swift */,
 				0420C7D39AEB3C455B962A93 /* AppDelegate.swift */,
 				4B6FBE7BF8C74E866A839C62 /* StatusItemController.swift */,
@@ -109,6 +124,17 @@
 				DF56A81F6C35A89FD50C8B5E /* PerchBrowser.app */,
 			);
 			name = Products;
+			sourceTree = "<group>";
+		};
+		4BD2FECFC9277E4DCCF3D28B /* Blocklists */ = {
+			isa = PBXGroup;
+			children = (
+				7F5C51B6C5F92F9AAB5E3767 /* easylist.txt */,
+				82F8C48DCB7A0795C34371FD /* easyprivacy.txt */,
+				D84839E7C8788B70EE9D9599 /* easylist-cookie.txt */,
+				D64B9CADDA24C22E9457F77E /* NOTICE.txt */,
+			);
+			path = Blocklists;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -169,6 +195,10 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				AAE0FF3A5D6B4A43DA2EC93F /* easylist.txt in Resources */,
+				F57831308A6B2E687FDE419A /* easyprivacy.txt in Resources */,
+				ECF4651D16F8607647476D29 /* easylist-cookie.txt in Resources */,
+				134EA32C2CA90BC7E771EE5D /* NOTICE.txt in Resources */,
 				4E8F372CB7F2B81A77E29D85 /* Assets.xcassets in Resources */,
 				75FF05DD925E16030EDABA27 /* AppIcon.icon in Resources */,
 			);
@@ -181,6 +211,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				09390146881F885644ED20C1 /* ABPConverter.swift in Sources */,
+				2D0874CF63CCEEE975001D6C /* Blocklists.swift in Sources */,
 				7D2E8F1A615A1C75D07154BA /* main.swift in Sources */,
 				1D81FBFED3A359162AA66663 /* AppDelegate.swift in Sources */,
 				A63423D3BECDD7D22FB719B9 /* StatusItemController.swift in Sources */,

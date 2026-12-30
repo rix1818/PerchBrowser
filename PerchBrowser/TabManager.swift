@@ -71,6 +71,17 @@ final class TabManager {
         navigationHandler.onBackgroundProcessTerminated = { [weak self] webView in
             self?.releaseTerminatedBackground(webView)
         }
+        // Blocklists finish compiling in the background, and their switches can change: live pages follow.
+        NotificationCenter.default.addObserver(forName: Blocklists.didChange, object: nil, queue: .main) { [weak self] _ in
+            self?.reinstallBlocklists()
+        }
+    }
+
+    /// Re-applies the content-blocking rule lists to the web views that already exist. Pages pick up the
+    /// change on their next load.
+    private func reinstallBlocklists() {
+        if let webView = liveWebView { Blocklists.install(into: webView.configuration.userContentController) }
+        background.values.forEach { Blocklists.install(into: $0.webView.configuration.userContentController) }
     }
 
     private func restoreFromSettings() {

@@ -94,6 +94,9 @@ PerchBrowser/
   TabStripView.swift               tira de pestañas (desplazable, hasta 16)
   FindBarView.swift                barra de búsqueda en la página (⌘F, ⌘G, ⇧⌘G)
   SettingsWindow.swift             ventana de ajustes en SwiftUI (⌘,), se crea al abrirla
+  Blocklists.swift                 bloqueo de anuncios, rastreadores y avisos de cookies (WKContentRuleList)
+  ABPConverter.swift               convierte listas estilo Adblock Plus a reglas de WebKit (sin red)
+  Blocklists/                      listas EasyList incluidas + NOTICE.txt (licencias)
   WebViewFactory.swift             configuración mínima, data store persistente/privado
   WebNavigationHandler.swift       navegación 100 % dentro de la app, errores, descargas + notificaciones, popups de login
   AddressBarController.swift       URL vs búsqueda
@@ -143,6 +146,11 @@ PerchBrowser/
   en reposo ronda decenas de MB; con una página ligera, un proceso WebContent adicional. Valores reales:
   compruébalos en Activity Monitor.
 
+## Privacidad
+
+- **Bloqueo de anuncios, rastreadores y avisos de cookies**: ajustes ▸ Privacidad. Las listas EasyList van incluidas en la app y se convierten a reglas de WebKit al abrir. No hay red de por medio. Los cambios afectan a las páginas que se carguen a partir de ahora.
+- **Solo HTTPS**: `http://` se sube a `https://`. Si HTTPS falla, se muestra una advertencia con **Continuar con HTTP** (válido hasta cerrar la app). `localhost` y las IP no se suben.
+
 ## Navegación dentro de la app
 
 - `decidePolicyFor … preferences:` cancela los clics en enlaces (`.linkActivated`) y los destinos sin frame
@@ -164,6 +172,8 @@ PerchBrowser/
 ## Limitaciones conocidas
 
 - El popover no se puede redimensionar (limitación de macOS); para eso existe el modo flotante.
-- Sin favicons, historial/marcadores, extensiones, bloqueo de anuncios (fuera de alcance v1).
+- Sin favicons, historial/marcadores ni extensiones todavía.
+- Las listas de bloqueo vienen incluidas y no se actualizan solas; las reglas que WebKit no puede expresar
+  exactamente (scripts de EasyList, `$popup`, `:has-text`…) se omiten, así que bloquean un poco menos.
 - El `.xcodeproj` se escribió a mano. Si Xcode se queja de algo del proyecto, usa `File ▸ New ▸ Project` y
   arrastra la carpeta `PerchBrowser/`, o abre `Package.swift`.
