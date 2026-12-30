@@ -75,7 +75,8 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
 - [x] Picture-in-picture (••• menu and ⌘⇧P) for the playing video. Not yet verified in the running app: WebKit may
       refuse PiP without a user gesture, and the error is shown if so.
 - [ ] Reader mode using bundled Readability.js (Apache-2.0), with font and size options.
-- [ ] Screenshots of the visible area or the full page, to the clipboard or a file.
+- [x] Screenshots of the visible area or the full page, to the clipboard or a file (••• ▸ Screenshot; `PageScreenshot.swift`).
+      The whole page uses the same capture as Save as PDF.
 - [ ] Custom CSS and JS per site.
 
 ### Phase 5: Per-tab profiles (v1.7)
