@@ -235,34 +235,6 @@ final class ABPConverterTests: XCTestCase {
         XCTAssertEqual(try evaluate("getComputedStyle(document.getElementById('keep')).display", in: webView), "block")
     }
 
-    private final class LoadWaiter: NSObject, WKNavigationDelegate {
-        var finished = false
-        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { finished = true }
-        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { finished = true }
-        func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!,
-                     withError error: Error) { finished = true }
-    }
-
-    /// Lets the main run loop turn until `condition` holds (or the timeout passes).
-    private func pump(until condition: () -> Bool, timeout: TimeInterval = 20) -> Bool {
-        let deadline = Date().addingTimeInterval(timeout)
-        while !condition() && Date() < deadline {
-            RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.02))
-        }
-        return condition()
-    }
-
-    private func evaluate(_ script: String, in webView: WKWebView) throws -> String {
-        var value: String?
-        var returned = false
-        webView.evaluateJavaScript(script) { result, _ in
-            value = result as? String
-            returned = true
-        }
-        XCTAssertTrue(pump(until: { returned }), "script did not return")
-        return try XCTUnwrap(value)
-    }
-
     func testBundledListsCompileInWebKit() throws {
         let directory = URL(fileURLWithPath: #filePath)
             .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
@@ -277,24 +249,6 @@ final class ABPConverterTests: XCTestCase {
         }
     }
 
-    private func compileRuleList(_ data: Data, identifier: String) throws -> WKContentRuleList {
-        let json = try XCTUnwrap(String(data: data, encoding: .utf8))
-        // Compiled lists are cached by WebKit on disk; remove each one so test runs leave nothing behind.
-        addTeardownBlock { WKContentRuleListStore.default()?.removeContentRuleList(forIdentifier: identifier) { _ in } }
-        let done = expectation(description: "compile \(identifier)")
-        var output: Result<WKContentRuleList, Error>?
-        WKContentRuleListStore.default().compileContentRuleList(forIdentifier: identifier,
-                                                                encodedContentRuleList: json) { list, error in
-            if let error {
-                output = .failure(error)
-            } else if let list {
-                output = .success(list)
-            }
-            done.fulfill()
-        }
-        wait(for: [done], timeout: 120)
-        return try XCTUnwrap(output).get()
-    }
 }
 
 final class HTTPSOnlyTests: XCTestCase {

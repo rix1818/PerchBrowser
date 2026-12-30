@@ -147,6 +147,8 @@ final class Settings {
         static let blockTrackers = "perch.blockTrackers"
         static let hideCookieBanners = "perch.hideCookieBanners"
         static let httpsOnly = "perch.httpsOnly"
+        static let autoRejectCookies = "perch.autoRejectCookies"
+        static let blockingOffHosts = "perch.blockingOffHosts"
     }
 
     private init() {
@@ -165,7 +167,59 @@ final class Settings {
             Key.blockTrackers: true,
             Key.hideCookieBanners: true,
             Key.httpsOnly: true,
+            Key.autoRejectCookies: true,
         ])
+    }
+
+    /// Clicks "Reject all" on cookie banners that offer it (see `CookieConsent`).
+    var autoRejectCookies: Bool {
+        get { defaults.bool(forKey: Key.autoRejectCookies) }
+        set { defaults.set(newValue, forKey: Key.autoRejectCookies) }
+    }
+
+    /// Hosts where the user turned content blocking off. A host also covers its subdomains.
+    var blockingOffHosts: [String] {
+        get { defaults.stringArray(forKey: Key.blockingOffHosts) ?? [] }
+        set { defaults.set(newValue.sorted(), forKey: Key.blockingOffHosts) }
+    }
+
+    /// Session-only per-site exemptions used in Private Mode so private hostnames are never written to UserDefaults.
+    private var privateBlockingOffHosts: Set<String> = []
+
+    /// Clears the session-only private-mode blocking exemptions (called when leaving Private Mode).
+    func clearPrivateBlockingOffHosts() {
+        privateBlockingOffHosts.removeAll()
+    }
+
+    /// Returns the stored host entry that disables blocking for `host` (exact match or parent domain), or nil.
+    func blockingOffMatch(forHost host: String?) -> String? {
+        guard let host = host?.lowercased(), !host.isEmpty else { return nil }
+        let entries: [String] = privateMode ? Array(privateBlockingOffHosts) : blockingOffHosts
+        return entries.first { off in host == off || host.hasSuffix("." + off) }
+    }
+
+    /// True when blocking is off for `host` or for a parent domain of it (`news.example.com` ⟵ `example.com`).
+    func isBlockingOff(forHost host: String?) -> Bool {
+        blockingOffMatch(forHost: host) != nil
+    }
+
+    func setBlockingOff(_ off: Bool, forHost host: String) {
+        let key = host.lowercased()
+        if privateMode {
+            if off {
+                privateBlockingOffHosts.insert(key)
+            } else {
+                privateBlockingOffHosts = privateBlockingOffHosts.filter { !(key == $0 || key.hasSuffix("." + $0)) }
+            }
+            return
+        }
+        var hosts = Set(blockingOffHosts)
+        if off {
+            hosts.insert(key)
+        } else {
+            hosts = hosts.filter { !(key == $0 || key.hasSuffix("." + $0)) }
+        }
+        blockingOffHosts = Array(hosts)
     }
 
     /// Whether a content-blocking category (ads, trackers, cookie banners) is switched on.

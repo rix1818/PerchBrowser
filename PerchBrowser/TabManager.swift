@@ -83,11 +83,17 @@ final class TabManager {
         if let blocklistsObserver { NotificationCenter.default.removeObserver(blocklistsObserver) }
     }
 
-    /// Re-applies the content-blocking rule lists to the web views that already exist. Pages pick up the
-    /// change on their next load.
+    /// Re-applies the content-blocking rule lists and user scripts to the web views that already exist.
+    /// Pages pick up the change on their next load.
     private func reinstallBlocklists() {
-        if let webView = liveWebView { Blocklists.install(into: webView.configuration.userContentController) }
-        background.values.forEach { Blocklists.install(into: $0.webView.configuration.userContentController) }
+        if let webView = liveWebView {
+            Blocklists.install(into: webView.configuration.userContentController, host: webView.url?.host)
+            WebViewFactory.installUserScripts(into: webView.configuration.userContentController)
+        }
+        background.values.forEach {
+            Blocklists.install(into: $0.webView.configuration.userContentController, host: $0.webView.url?.host)
+            WebViewFactory.installUserScripts(into: $0.webView.configuration.userContentController)
+        }
     }
 
     private func restoreFromSettings() {
@@ -334,6 +340,7 @@ final class TabManager {
         suspendForeground(discard: true)
         releaseAllBackground(captureState: false)
         Settings.shared.privateMode = on
+        if !on { Settings.shared.clearPrivateBlockingOffHosts() }
         WebViewFactory.privateModeDidChange()
         isIdleSuspended = false
         restoreFromSettings()

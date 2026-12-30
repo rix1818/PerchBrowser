@@ -39,10 +39,14 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
       Lists are split into 50,000-rule chunks. Filters WebKit cannot express exactly (scriptlets, `$popup`,
       `$redirect`, `:has-text`, `{n,m}` repetition, alternation) are skipped, never approximated.
       [ ] Opt-in updates from the upstream list sites (not yet implemented).
-- [ ] Cookie banners: hidden with CSS (done, via the EasyList Cookie List), plus automatic "Reject all" scripts for common consent tools
-      (OneTrust, Cookiebot, Didomi, Quantcast, TrustArc, Usercentrics, …).
-- [ ] Per site: turn blocking off (remembered), a count of blocked items in the toolbar, and a list of what was
-      blocked on the page.
+- [ ] Cookie banners: hidden with CSS (done, via the EasyList Cookie List). Automatic "Reject all" (`CookieConsent.swift`,
+      on by default, Settings ▸ Privacy): done for OneTrust, Cookiebot and Didomi by selector, and for other tools by a
+      visible "Reject all" button inside a consent-like container. Still open: Quantcast, TrustArc and Usercentrics
+      (Usercentrics uses shadow DOM, which the script cannot reach), and checking each one on a live site.
+- [x] Per site: turn blocking off for a site (remembered, applies to its subdomains), from the ••• menu.
+- [ ] Per site: a count of blocked items in the toolbar, and a list of what was blocked on the page. Not possible
+      with WebKit content blockers: WebKit exposes no statistics and page scripts cannot see blocked requests.
+      Open question: drop it, or show an estimate.
 - [x] HTTPS-only mode: upgrade `http://` to HTTPS; if HTTPS fails, show a warning page with **Continue with HTTP**.
       `localhost` and IP addresses are exempt. The Continue choice lasts until the app quits.
 - [x] Attribution and license notices for the lists (GPLv3 / CC BY-SA): `PerchBrowser/Blocklists/NOTICE.txt`.

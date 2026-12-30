@@ -622,6 +622,14 @@ final class BrowserContentViewController: NSViewController {
         if host?.isFloating ?? false { host?.dock() } else { host?.tearOff() }
     }
 
+    /// Per-site content blocking. The page reloads so the change applies at once.
+    @objc private func toggleSiteBlocking() {
+        guard let webView = tabManager.liveWebView, let host = webView.url?.host else { return }
+        Settings.shared.setBlockingOff(!Settings.shared.isBlockingOff(forHost: host), forHost: host)
+        Blocklists.settingsDidChange()
+        webView.reload()
+    }
+
     @objc private func togglePrivate() {
         tabManager.setPrivateMode(!Settings.shared.privateMode)
         overlay.hide()
@@ -662,6 +670,14 @@ final class BrowserContentViewController: NSViewController {
 
         menu.addItem(toggle("Private Mode", s.privateMode, #selector(togglePrivate)))
         menu.addItem(toggle("Open at Login", LoginItem.isEnabled, #selector(menuOpenAtLogin)))
+
+        if let host = tabManager.liveWebView?.url?.host, !host.isEmpty {
+            let match = s.blockingOffMatch(forHost: host)
+            let title = match.map { "Turn On Blocking for \($0)" } ?? "Turn Off Blocking for \(host)"
+            let item = NSMenuItem(title: title, action: #selector(toggleSiteBlocking), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
 
         menu.addItem(keepAliveLimitItem())
 
