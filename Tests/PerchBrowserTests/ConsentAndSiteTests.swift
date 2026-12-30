@@ -156,6 +156,30 @@ final class CookieConsentTests: XCTestCase {
         XCTAssertTrue(try wasRejected(in: webView))
     }
 
+    /// Markup copied from ibm.com (checked in the browser): the first layer has only "Accept All" and "More options".
+    /// "More options" opens a preferences dialog in an open shadow root by changing styles, not by adding nodes, and its
+    /// "Accept required" button is the reject-all choice.
+    func testTrustArcMoreOptionsThenAcceptRequiredIsClicked() throws {
+        let webView = loadPage("""
+        <html><body>
+          <div id="truste-consent-track" role="banner">
+            <button id="truste-consent-button">Accept All</button>
+            <button id="truste-show-consent" onclick="openPrefs()">More options</button>
+          </div>
+          <div id="pop-frame1" class="trustarc_newcm_container truste_popframe"></div>
+          <script>
+            var root = document.getElementById('pop-frame1').attachShadow({ mode: 'open' });
+            root.innerHTML = '<div id="prefs" style="display:none">'
+              + '<button id="decline_all_button" style="display:none">Decline All</button>'
+              + '<button class="ta-modal-primary-btn" onclick="window.__rejected = true">Accept required</button>'
+              + '<button class="ta-modal-primary-btn">Accept custom settings</button></div>';
+            function openPrefs() { root.getElementById('prefs').style.display = 'block'; }
+          </script>
+        </body></html>
+        """)
+        XCTAssertTrue(try wasRejected(in: webView))
+    }
+
     func testRejectOptionalLabelInsideConsentContainerIsClicked() throws {
         let webView = loadPage("""
         <html><body>
