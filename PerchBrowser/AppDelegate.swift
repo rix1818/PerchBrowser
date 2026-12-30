@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         Blocklists.prepare()                   // converts + compiles the filter lists in the background
         BlocklistUpdater.checkIfDue()          // only if the user opted in: at most one check a week
+        HistoryStore.shared.applyRetention(Settings.shared.historyRetention)  // drops visits past the limit
         coordinator = BrowserModeCoordinator() // restores tab metadata only
         coordinator.startKeptAliveTabs()       // the only web views created at launch: tabs marked "keep running"
         installMainMenu()

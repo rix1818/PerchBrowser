@@ -95,6 +95,8 @@ PerchBrowser/
   FindBarView.swift                barra de búsqueda en la página (⌘F, ⌘G, ⇧⌘G)
   SettingsWindow.swift             ventana de ajustes en SwiftUI (⌘,), se crea al abrirla
   Blocklists.swift                 bloqueo de anuncios, rastreadores y avisos de cookies (WKContentRuleList)
+  HistoryStore.swift               historial local en SQLite + FTS5 (búsqueda), sin Private Mode
+  HistoryWindow.swift              ventana Historial (buscar y abrir en pestaña nueva)
   ABPConverter.swift               convierte listas estilo Adblock Plus a reglas de WebKit (sin red)
   BlocklistUpdater.swift           descarga opcional de las listas (desactivada por defecto)
   Blocklists/                      listas EasyList incluidas + NOTICE.txt (licencias)
@@ -155,6 +157,8 @@ PerchBrowser/
 - **Bloqueo por sitio**: en el menú ••• ▸ «Turn Off Blocking for <sitio>» (o «Turn On…» para reactivarlo). Se recuerda y vale también para sus subdominios; la página se recarga.
 - **Solo HTTPS**: `http://` se sube a `https://`. Si HTTPS falla, se muestra una advertencia con **Continuar con HTTP** (válido hasta cerrar la app). `localhost` y las IP no se suben.
 
+- **Historial**: ••• ▸ Historial… para buscar y abrir visitas en una pestaña nueva. Se guarda solo en este Mac, nunca en Private Mode, y se borra según ajustes ▸ Privacidad (30 días, 90 días, siempre o no guardar). Borrarlo: ••• ▸ Borrar historial…. Una sola base por ahora; pasará a ser por perfil en la fase 5.
+
 ## Navegación dentro de la app
 
 - `decidePolicyFor … preferences:` cancela los clics en enlaces (`.linkActivated`) y los destinos sin frame
@@ -176,7 +180,7 @@ PerchBrowser/
 ## Limitaciones conocidas
 
 - El popover no se puede redimensionar (limitación de macOS); para eso existe el modo flotante.
-- Sin favicons, historial/marcadores ni extensiones todavía.
+- Sin favicons, marcadores, favoritos ni extensiones todavía. El historial aún no es por perfil.
 - No hay contador de elementos bloqueados ni lista de lo bloqueado: WebKit no ofrece esos datos, así que no se muestra.
 - El rechazo automático no llega a los avisos dentro de shadow DOM ni a los iframes de otro dominio.
 - Las listas vienen incluidas; la actualización es opcional y no se verifica con firma, solo con formato y tamaño; las reglas que WebKit no puede expresar

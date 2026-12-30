@@ -149,6 +149,7 @@ final class Settings {
         static let httpsOnly = "perch.httpsOnly"
         static let autoRejectCookies = "perch.autoRejectCookies"
         static let autoUpdateLists = "perch.autoUpdateLists"
+        static let historyRetention = "perch.historyRetention"
         static let blockingOffHosts = "perch.blockingOffHosts"
     }
 
@@ -170,6 +171,7 @@ final class Settings {
             Key.httpsOnly: true,
             Key.autoRejectCookies: true,
             Key.autoUpdateLists: false,
+            Key.historyRetention: HistoryRetention.ninetyDays.rawValue,
         ])
     }
 
@@ -177,6 +179,12 @@ final class Settings {
     var autoRejectCookies: Bool {
         get { defaults.bool(forKey: Key.autoRejectCookies) }
         set { defaults.set(newValue, forKey: Key.autoRejectCookies) }
+    }
+
+    /// How long browsing history is kept (see HistoryStore).
+    var historyRetention: HistoryRetention {
+        get { HistoryRetention(rawValue: defaults.integer(forKey: Key.historyRetention)) ?? .ninetyDays }
+        set { defaults.set(newValue.rawValue, forKey: Key.historyRetention) }
     }
 
     /// Opt-in: download the filter lists from their upstream sites (weekly at launch, and on "Update now").

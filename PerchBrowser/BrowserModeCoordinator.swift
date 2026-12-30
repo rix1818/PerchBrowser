@@ -15,6 +15,7 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
 
     private let popover = NSPopover()
     private let settingsWindow = SettingsWindowController()
+    private let historyWindow = HistoryWindowController()
     private var floatingWindow: FloatingWindow?
     private var idleTimer: Timer?
     private var memoryPressureSource: DispatchSourceMemoryPressure?
@@ -261,6 +262,13 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
     /// Opens the Settings window (⌘,). The window is built on first open and released when it closes.
     func showSettings() {
         settingsWindow.show()
+    }
+
+    /// Opens the History window. Picking an entry opens it in a new tab.
+    func showHistory() {
+        historyWindow.show { [weak self] url in
+            self?.content.openInNewTab(url)
+        }
     }
 
     /// Launch-time: resumes the tabs marked "keep running in background" (no popover needed).
