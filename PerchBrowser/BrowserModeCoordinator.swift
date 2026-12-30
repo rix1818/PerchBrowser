@@ -16,6 +16,7 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
     private let popover = NSPopover()
     private let settingsWindow = SettingsWindowController()
     private let historyWindow = HistoryWindowController()
+    private let siteStyleWindow = SiteStyleWindowController()
     private let quickSwitcher = QuickSwitcherController()
     private var floatingWindow: FloatingWindow?
     private var idleTimer: Timer?
@@ -293,6 +294,15 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
     /// Opens the Settings window (⌘,). The window is built on first open and released when it closes.
     func showSettings() {
         settingsWindow.show()
+    }
+
+    /// Opens the custom CSS and JavaScript editor for `host`. After a save the browser is shown again, where the reloaded
+    /// page appears.
+    func showSiteStyles(for host: String, onSave: @escaping (SiteStyle) -> Void) {
+        siteStyleWindow.show(host: host) { [weak self] style in
+            onSave(style)
+            self?.revealBrowser()
+        }
     }
 
     /// Opens the History window. Picking an entry opens it in a new tab and reveals the browser.

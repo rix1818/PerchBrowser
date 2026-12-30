@@ -154,8 +154,9 @@ enum WebViewFactory {
     })();
     """
 
-    /// Installs (or refreshes) the user scripts on a web view's content controller.
-    static func installUserScripts(into controller: WKUserContentController) {
+    /// Installs (or refreshes) the user scripts on a web view's content controller. `host` adds that site's custom
+    /// CSS and JavaScript (see `SiteStyle`); pass nil before the first navigation.
+    static func installUserScripts(into controller: WKUserContentController, host: String? = nil) {
         controller.removeAllUserScripts()
 
         let script = WKUserScript(source: keepNavigationInPlaceScript,
@@ -170,6 +171,10 @@ enum WebViewFactory {
 
         if Settings.shared.autoRejectCookies {
             controller.addUserScript(CookieConsent.userScript())
+        }
+
+        if let host, let style = SiteStyleStore.shared.style(forHost: host) {
+            style.userScripts.forEach { controller.addUserScript($0) }
         }
     }
 

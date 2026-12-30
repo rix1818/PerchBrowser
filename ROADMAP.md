@@ -77,7 +77,9 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
 - [ ] Reader mode using bundled Readability.js (Apache-2.0), with font and size options.
 - [x] Screenshots of the visible area or the full page, to the clipboard or a file (••• ▸ Screenshot; `PageScreenshot.swift`).
       The whole page uses the same capture as Save as PDF.
-- [ ] Custom CSS and JS per site.
+- [x] Custom CSS and JS per site: ••• ▸ Custom CSS & JavaScript for <host>… (`SiteStyles.swift`, `SiteStyleEditor.swift`).
+      Keyed by exact host. CSS is injected at document start, JavaScript at document end, main frame only. Saving
+      reloads the page.
 
 ### Phase 5: Per-tab profiles (v1.7)
 - [ ] Profiles (e.g. Work, Personal) backed by `WKWebsiteDataStore(forIdentifier:)`. Each tab picks a profile.
