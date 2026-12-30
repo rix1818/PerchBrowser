@@ -218,6 +218,7 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
     private func idleTimerFired() {
         idleTimer = nil
         guard let webView = tabManager.liveWebView,
+              !Settings.shared.batterySaver,
               !Settings.shared.pausesMediaWhenHidden(forHost: webView.url?.host) else {
             suspendHiddenTab()
             return

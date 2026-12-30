@@ -733,6 +733,23 @@ final class BrowserContentViewController: NSViewController {
 
         if let webView = tabManager.liveWebView,
            !tabManager.navigationHandler.isShowingWarning(for: webView),
+           let host = webView.url?.host, !host.isEmpty {
+            let match = s.mediaPauseMatch(forHost: host)
+            let title = match.map { "Keep Media Playing When Hidden on \($0)" } ?? "Pause Media When Hidden on \(host)"
+            let item = NSMenuItem(title: title, action: #selector(toggleMediaPauseForSite), keyEquivalent: "")
+            item.target = self
+            menu.addItem(item)
+        }
+
+        if tabManager.liveWebView != nil {
+            let pip = NSMenuItem(title: "Picture in Picture (⌘⇧P)", action: #selector(togglePictureInPictureFromMenu),
+                                 keyEquivalent: "")
+            pip.target = self
+            menu.addItem(pip)
+        }
+
+        if let webView = tabManager.liveWebView,
+           !tabManager.navigationHandler.isShowingWarning(for: webView),
            let url = webView.url, FavoritesStore.canFavorite(url) {
             let store = FavoritesStore.shared
             let saved = store.contains(url)

@@ -71,7 +71,7 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
 ### Phase 4: Media, reading and developer tools (v1.6)
 - [x] What happens to playing media when the browser is hidden, chosen per site (default: keep playing). The idle
       timer does not suspend a tab while its page plays media; "Pause Media When Hidden" (••• menu) pauses on hide.
-      Battery saver still pauses everywhere. Only the main frame is checked (`MediaControls.swift`).
+      Battery saver still pauses everywhere (`MediaControls.swift`).
 - [x] Picture-in-picture (••• menu and ⌘⇧P) for the playing video. Not yet verified in the running app: WebKit may
       refuse PiP without a user gesture, and the error is shown if so.
 - [ ] Reader mode using bundled Readability.js (Apache-2.0), with font and size options.

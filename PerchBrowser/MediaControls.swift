@@ -1,28 +1,27 @@
 import WebKit
 
 /// Page-level media helpers: detect playing media (for the idle timer) and toggle Picture-in-Picture.
-///
-/// Only the main frame is checked. Video inside cross-origin iframes is not seen, so a page that plays only inside
-/// such a frame is treated as idle and may be suspended after the timeout.
 enum MediaControls {
 
-    /// Evaluates to the string "true" while a `<video>` or `<audio>` on the page is playing, otherwise "false".
-    static let isPlayingScript = """
-    (function () {
-      var media = Array.prototype.slice.call(document.querySelectorAll('video, audio'));
-      var playing = media.some(function (m) { return !m.paused && !m.ended && m.readyState > 2; });
-      return playing ? 'true' : 'false';
-    })()
-    """
-
-    /// Enters Picture-in-Picture for the playing video (largest first), or leaves it if one is already open.
-    /// Falls back to WebKit's presentation mode when the standard request is refused.
+    /// Enters Picture-in-Picture for the playing video (largest first), or leaves it if one is already open
+    /// (in either the standard API or WebKit's presentation mode). Falls back to WebKit's presentation mode when the
+    /// standard request is refused.
     static let pictureInPictureBody = """
     if (document.pictureInPictureElement) {
       await document.exitPictureInPicture();
       return 'exited';
     }
-    var videos = Array.prototype.slice.call(document.querySelectorAll('video')).filter(function (v) {
+    var allVideos = Array.prototype.slice.call(document.querySelectorAll('video'));
+    var webkitPip = allVideos.find(function (v) { return v.webkitPresentationMode === 'picture-in-picture'; });
+    if (webkitPip) {
+      try {
+        webkitPip.webkitSetPresentationMode('inline');
+        return 'exited';
+      } catch (e) {
+        return 'failed:' + e.name + ': ' + e.message;
+      }
+    }
+    var videos = allVideos.filter(function (v) {
       return !v.paused && !v.ended && v.readyState > 2 && v.disablePictureInPicture !== true;
     });
     if (videos.length === 0) { return 'nothingPlaying'; }
@@ -39,8 +38,12 @@ enum MediaControls {
       }
     }
     if (video.webkitSupportsPresentationMode && video.webkitSupportsPresentationMode('picture-in-picture')) {
-      video.webkitSetPresentationMode('picture-in-picture');
-      return 'entered';
+      try {
+        video.webkitSetPresentationMode('picture-in-picture');
+        return 'entered';
+      } catch (e) {
+        return 'failed:' + e.name + ': ' + e.message;
+      }
     }
     return 'unsupported';
     """
@@ -65,10 +68,11 @@ enum MediaControls {
         }
     }
 
-    /// Asks the page whether media is playing. The completion runs on the main queue; a failed call counts as idle.
+    /// Asks WebKit whether media is playing in `webView` (covers main frame, cross-origin iframes, shadow DOM,
+    /// and Web Audio). The completion runs on the main queue.
     static func isPlaying(in webView: WKWebView, completion: @escaping (Bool) -> Void) {
-        webView.evaluateJavaScript(isPlayingScript) { result, _ in
-            completion((result as? String) == "true")
+        webView.requestMediaPlaybackState { state in
+            completion(state == .playing)
         }
     }
 

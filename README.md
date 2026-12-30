@@ -166,7 +166,7 @@ PerchBrowser/
 
 - **Favoritos**: ••• ▸ Añadir a favoritos guarda la página actual; ••• ▸ Favoritos lista los guardados para abrirlos en una pestaña nueva o quitarlos. No se pueden añadir en Private Mode (los existentes sí se abren). Se guardan en este Mac, hasta 200.
 
-- **Medios al ocultar**: por defecto, el audio y el vídeo siguen reproduciéndose al ocultar la ventana. Mientras un sitio reproduce medios, no se suspende su pestaña por inactividad. ••• ▸ *Pausar medios al ocultar en <sitio>* los pausa al ocultar; la opción vuelve a dejarlos reproducirse. El modo ahorro de batería los pausa siempre. Solo se detectan medios del documento principal, no los de iframes de otro dominio. ••• ▸ *Imagen en imagen* (⌘⇧P) abre el vídeo que se reproduce en una ventana flotante.
+- **Medios al ocultar**: por defecto, el audio y el vídeo siguen reproduciéndose al ocultar la ventana. Mientras un sitio reproduce medios, no se suspende su pestaña por inactividad. ••• ▸ *Pausar medios al ocultar en <sitio>* los pausa al ocultar; la opción vuelve a dejarlos reproducirse. El modo ahorro de batería los pausa siempre. ••• ▸ *Imagen en imagen* (⌘⇧P) abre el vídeo que se reproduce en una ventana flotante.
 
 - **Barra de direcciones**: al escribir aparecen sugerencias de pestañas abiertas, favoritos e historial (la misma búsqueda que ⌘K). ↑/↓ para elegir, Enter para abrir, Esc cierra la lista. No aparecen en Private Mode para el historial.
 

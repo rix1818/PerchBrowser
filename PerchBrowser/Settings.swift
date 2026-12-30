@@ -219,11 +219,16 @@ final class Settings {
     /// Session-only media exemptions used in Private Mode, like `privateBlockingOffHosts`.
     private var privateMediaPauseHosts: Set<String> = []
 
+    /// Returns the stored host entry that pauses media when hidden for `host` (exact match or parent domain), or nil.
+    func mediaPauseMatch(forHost host: String?) -> String? {
+        guard let host = host?.lowercased(), !host.isEmpty else { return nil }
+        let entries: [String] = privateMode ? Array(privateMediaPauseHosts) : mediaPauseHosts
+        return entries.first { off in host == off || host.hasSuffix("." + off) }
+    }
+
     /// True when media on `host` (or a parent domain) is paused when the browser is hidden. Default: false.
     func pausesMediaWhenHidden(forHost host: String?) -> Bool {
-        guard let host = host?.lowercased(), !host.isEmpty else { return false }
-        let entries: [String] = privateMode ? Array(privateMediaPauseHosts) : mediaPauseHosts
-        return entries.contains { off in host == off || host.hasSuffix("." + off) }
+        mediaPauseMatch(forHost: host) != nil
     }
 
     /// Sets whether media on `host` is paused when hidden. Turning it back off removes the parent-domain entry too,

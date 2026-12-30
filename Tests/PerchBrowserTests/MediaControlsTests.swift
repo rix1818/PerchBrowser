@@ -20,6 +20,7 @@ final class MediaWhenHiddenSettingsTests: XCTestCase {
         Settings.shared.setPausesMediaWhenHidden(true, forHost: host)
         XCTAssertTrue(Settings.shared.pausesMediaWhenHidden(forHost: host))
         XCTAssertTrue(Settings.shared.pausesMediaWhenHidden(forHost: "video.\(host)"))
+        XCTAssertEqual(Settings.shared.mediaPauseMatch(forHost: "video.\(host)"), host)
         XCTAssertTrue(Settings.shared.pausesMediaWhenHidden(forHost: host.uppercased()))
         XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: "x" + host))
         XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: host + ".evil.test"))
@@ -78,6 +79,9 @@ final class MediaControlsTests: XCTestCase {
                                baseURL: URL(string: "https://media.test/"))
         XCTAssertTrue(pump(until: { waiter.finished }), "page did not load")
 
-        XCTAssertEqual(try evaluate(MediaControls.isPlayingScript, in: webView), "false")
+        var playing: Bool?
+        MediaControls.isPlaying(in: webView) { playing = $0 }
+        XCTAssertTrue(pump(until: { playing != nil }), "requestMediaPlaybackState did not return")
+        XCTAssertEqual(playing, false)
     }
 }
