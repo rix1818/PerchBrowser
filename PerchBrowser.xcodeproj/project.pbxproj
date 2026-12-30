@@ -34,6 +34,7 @@
 		7A1C0C005E0000000000000B /* FuzzyMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C005E00000000000009 /* FuzzyMatch.swift */; };
 		7A1C0C005E0000000000000C /* QuickSwitcher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C005E0000000000000A /* QuickSwitcher.swift */; };
 		7A1C0C005E0000000000000D /* Favorites.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C005E0000000000000E /* Favorites.swift */; };
+		7A1C0C005E0000000000000F /* AddressSuggestions.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C005E00000000000010 /* AddressSuggestions.swift */; };
 		7A1C0C005E00000000000001 /* CookieConsent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7A1C0C005E00000000000002 /* CookieConsent.swift */; };
 		2D0874CF63CCEEE975001D6C /* Blocklists.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4122D4D07B818C391A19F6F /* Blocklists.swift */; };
 		AAE0FF3A5D6B4A43DA2EC93F /* easylist.txt in Resources */ = {isa = PBXBuildFile; fileRef = 7F5C51B6C5F92F9AAB5E3767 /* easylist.txt */; };
@@ -73,6 +74,7 @@
 		7A1C0C005E00000000000009 /* FuzzyMatch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FuzzyMatch.swift; sourceTree = "<group>"; };
 		7A1C0C005E0000000000000A /* QuickSwitcher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QuickSwitcher.swift; sourceTree = "<group>"; };
 		7A1C0C005E0000000000000E /* Favorites.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Favorites.swift; sourceTree = "<group>"; };
+		7A1C0C005E00000000000010 /* AddressSuggestions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AddressSuggestions.swift; sourceTree = "<group>"; };
 		7A1C0C005E00000000000002 /* CookieConsent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CookieConsent.swift; sourceTree = "<group>"; };
 		C4122D4D07B818C391A19F6F /* Blocklists.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Blocklists.swift; sourceTree = "<group>"; };
 		7F5C51B6C5F92F9AAB5E3767 /* easylist.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = easylist.txt; sourceTree = "<group>"; };
@@ -112,6 +114,7 @@
 				7A1C0C005E00000000000009 /* FuzzyMatch.swift */,
 				7A1C0C005E0000000000000A /* QuickSwitcher.swift */,
 				7A1C0C005E0000000000000E /* Favorites.swift */,
+				7A1C0C005E00000000000010 /* AddressSuggestions.swift */,
 				4BD2FECFC9277E4DCCF3D28B /* Blocklists */,
 				B97F53879370B1587F84EE79 /* main.swift */,
 				0420C7D39AEB3C455B962A93 /* AppDelegate.swift */,
@@ -241,6 +244,7 @@
 				7A1C0C005E0000000000000B /* FuzzyMatch.swift in Sources */,
 				7A1C0C005E0000000000000C /* QuickSwitcher.swift in Sources */,
 				7A1C0C005E0000000000000D /* Favorites.swift in Sources */,
+				7A1C0C005E0000000000000F /* AddressSuggestions.swift in Sources */,
 				7D2E8F1A615A1C75D07154BA /* main.swift in Sources */,
 				1D81FBFED3A359162AA66663 /* AppDelegate.swift in Sources */,
 				A63423D3BECDD7D22FB719B9 /* StatusItemController.swift in Sources */,

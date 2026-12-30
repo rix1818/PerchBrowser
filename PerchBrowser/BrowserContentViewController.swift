@@ -233,6 +233,9 @@ final class BrowserContentViewController: NSViewController {
             self.focusWebView()
         }
 
+        addressBar.tabItems = { [weak self] in self?.openTabItems() ?? [] }
+        addressBar.onSuggestionPick = { [weak self] item in self?.pickSuggestion(item) }
+
         tabStrip.onSelect = { [weak self] in self?.tabManager.select($0) }
         tabStrip.onClose = { [weak self] in self?.tabManager.closeTab(at: $0) }
         tabStrip.onToggleKeepAlive = { [weak self] in self?.toggleKeepAlive(at: $0) }
@@ -271,6 +274,15 @@ final class BrowserContentViewController: NSViewController {
         titleDragHandle.isHidden = true
         root.addSubview(titleDragHandle)
         root.addSubview(chrome)
+
+        // Added after the chrome so the list draws over the tab strip and find bar. It hangs below the address field.
+        let suggestions = addressBar.suggestions
+        root.addSubview(suggestions)
+        NSLayoutConstraint.activate([
+            suggestions.leadingAnchor.constraint(equalTo: addressBar.field.leadingAnchor),
+            suggestions.trailingAnchor.constraint(equalTo: addressBar.field.trailingAnchor),
+            suggestions.topAnchor.constraint(equalTo: addressBar.field.bottomAnchor, constant: 4),
+        ])
 
         NSLayoutConstraint.activate([
             titleDragHandle.leadingAnchor.constraint(equalTo: root.leadingAnchor),
@@ -960,6 +972,21 @@ final class BrowserContentViewController: NSViewController {
 
     func selectTab(at index: Int) {
         tabManager.select(index)
+    }
+
+    /// Opens a suggestion from the address bar. Focus moves to the page first, which ends editing; only then do the
+    /// tab change or navigation run, so the field is not reset while it still has focus.
+    private func pickSuggestion(_ item: QuickSwitcherItem) {
+        addressBar.hideSuggestions()
+        focusWebView()
+        switch item.target {
+        case .tab(let index):
+            tabManager.select(index)
+            addressBar.display(tabManager.selectedTab.url)
+        case .page(let url):
+            tabManager.navigate(to: url)
+            addressBar.display(url)
+        }
     }
 
     /// Opens a page picked from the History window in a new tab.

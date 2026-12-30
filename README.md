@@ -98,6 +98,7 @@ PerchBrowser/
   HistoryStore.swift               historial local en SQLite + FTS5 (búsqueda), sin Private Mode
   HistoryWindow.swift              ventana Historial (buscar y abrir en pestaña nueva)
   Favorites.swift                  favoritos (lista en UserDefaults, menú •••)
+  AddressSuggestions.swift         lista de sugerencias bajo la barra de direcciones
   QuickSwitcher.swift              ⌘K: buscar entre pestañas abiertas, favoritos e historial reciente
   FuzzyMatch.swift                 coincidencia aproximada (letras en orden) para ⌘K
   ABPConverter.swift               convierte listas estilo Adblock Plus a reglas de WebKit (sin red)
@@ -164,6 +165,8 @@ PerchBrowser/
 
 - **Favoritos**: ••• ▸ Añadir a favoritos guarda la página actual; ••• ▸ Favoritos lista los guardados para abrirlos en una pestaña nueva o quitarlos. No se pueden añadir en Private Mode (los existentes sí se abren). Se guardan en este Mac, hasta 200.
 
+- **Barra de direcciones**: al escribir aparecen sugerencias de pestañas abiertas, favoritos e historial (la misma búsqueda que ⌘K). ↑/↓ para elegir, Enter para abrir, Esc cierra la lista. No aparecen en Private Mode para el historial.
+
 - **⌘K**: cambiar de pestaña, abrir un favorito o una página del historial reciente. Busca por letras en orden ("swg" encuentra «Swift Guide»). Enter abre, Esc cierra.
 
 ## Navegación dentro de la app
@@ -187,7 +190,7 @@ PerchBrowser/
 ## Limitaciones conocidas
 
 - El popover no se puede redimensionar (limitación de macOS); para eso existe el modo flotante.
-- Sin favicons, marcadores ni extensiones todavía. Los favoritos aún no salen en las sugerencias de la barra de direcciones. El historial aún no es por perfil.
+- Sin favicons, marcadores ni extensiones todavía. El historial aún no es por perfil.
 - No hay contador de elementos bloqueados ni lista de lo bloqueado: WebKit no ofrece esos datos, así que no se muestra.
 - El rechazo automático no llega a los avisos dentro de shadow DOM ni a los iframes de otro dominio.
 - Las listas vienen incluidas; la actualización es opcional y no se verifica con firma, solo con formato y tamaño; las reglas que WebKit no puede expresar
