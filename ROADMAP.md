@@ -63,7 +63,8 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
       or no history. "No history" also deletes what is stored.
 - [ ] Favorites list (in the menu and in address bar suggestions).
 - [ ] Address bar suggestions from open tabs, history and favorites.
-- [ ] ⌘K quick switcher with fuzzy search over tabs, history and favorites.
+- [x] ⌘K quick switcher with fuzzy search over open tabs and the 500 most recent history pages (`QuickSwitcher.swift`,
+      `FuzzyMatch.swift`). Favorites join it when they land.
 
 ### Phase 4: Media, reading and developer tools (v1.6)
 - [ ] What happens to playing media when the browser is hidden, chosen per site (default: keep playing).

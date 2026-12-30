@@ -91,6 +91,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         add("Tear Off / Re-dock", #selector(BrowserModeCoordinator.toggleTearOff(_:)), "d", [.command, .shift])
         add("Keep Tab Running in Background", #selector(BrowserModeCoordinator.toggleKeepAlive(_:)), "k", [.command, .shift])
         browser.addItem(.separator())
+        add("Quick Switcher…", #selector(BrowserModeCoordinator.openQuickSwitcher(_:)), "k")
         add("Find in Page…", #selector(BrowserModeCoordinator.find(_:)), "f")
         add("Find Next", #selector(BrowserModeCoordinator.findNext(_:)), "g")
         add("Find Previous", #selector(BrowserModeCoordinator.findPrevious(_:)), "g", [.command, .shift])

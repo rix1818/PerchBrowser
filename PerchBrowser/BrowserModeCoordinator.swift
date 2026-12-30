@@ -16,6 +16,7 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
     private let popover = NSPopover()
     private let settingsWindow = SettingsWindowController()
     private let historyWindow = HistoryWindowController()
+    private let quickSwitcher = QuickSwitcherController()
     private var floatingWindow: FloatingWindow?
     private var idleTimer: Timer?
     private var memoryPressureSource: DispatchSourceMemoryPressure?
@@ -269,11 +270,30 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
         historyWindow.show { [weak self] url in
             guard let self else { return }
             self.content.openInNewTab(url)
-            if self.isFloating {
-                self.showFloating(focusAddress: false)
-            } else if !self.popover.isShown {
-                self.showPopover(focusAddress: false)
+            self.revealBrowser()
+        }
+    }
+
+    @objc func openQuickSwitcher(_ sender: Any?) { presentQuickSwitcher() }
+
+    /// ⌘K: a search over open tabs and recent history. Picking a row switches to the tab or opens the page in a new one.
+    func presentQuickSwitcher() {
+        quickSwitcher.show(tabs: content.openTabItems()) { [weak self] item in
+            guard let self else { return }
+            switch item.target {
+            case .tab(let index): content.selectTab(at: index)
+            case .page(let url): content.openInNewTab(url)
             }
+            revealBrowser()
+        }
+    }
+
+    /// Brings the browser back on screen after a window like History or the switcher took focus.
+    private func revealBrowser() {
+        if isFloating {
+            showFloating(focusAddress: false)
+        } else if !popover.isShown {
+            showPopover(focusAddress: false)
         }
     }
 
