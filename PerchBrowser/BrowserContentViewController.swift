@@ -680,13 +680,25 @@ final class BrowserContentViewController: NSViewController {
             menu.addItem(item)
         }
 
-        if let url = tabManager.liveWebView?.url, FavoritesStore.canFavorite(url) {
-            let saved = FavoritesStore.shared.contains(url)
-            let title = saved ? "Remove from Favorites"
-                : (s.privateMode ? "Add to Favorites (off in Private Mode)" : "Add to Favorites")
+        if let webView = tabManager.liveWebView,
+           !tabManager.navigationHandler.isShowingWarning(for: webView),
+           let url = webView.url, FavoritesStore.canFavorite(url) {
+            let store = FavoritesStore.shared
+            let saved = store.contains(url)
+            let isFull = store.all.count >= FavoritesStore.limit
+            let title: String
+            if saved {
+                title = "Remove from Favorites"
+            } else if s.privateMode {
+                title = "Add to Favorites (off in Private Mode)"
+            } else if isFull {
+                title = "Favorites Full (\(FavoritesStore.limit))"
+            } else {
+                title = "Add to Favorites"
+            }
             let item = NSMenuItem(title: title, action: #selector(toggleFavorite), keyEquivalent: "")
             item.target = self
-            item.isEnabled = saved || !s.privateMode
+            item.isEnabled = saved || (!s.privateMode && !isFull)
             menu.addItem(item)
         }
 
@@ -795,12 +807,14 @@ final class BrowserContentViewController: NSViewController {
     private static let menuFavoriteLimit = 30
 
     @objc private func toggleFavorite() {
-        guard let webView = tabManager.liveWebView, let url = webView.url else { return }
+        guard let webView = tabManager.liveWebView,
+              !tabManager.navigationHandler.isShowingWarning(for: webView),
+              let url = webView.url else { return }
         let store = FavoritesStore.shared
         if store.contains(url) {
             store.remove(url: url)
         } else if !Settings.shared.privateMode {
-            store.add(url: url, title: webView.title ?? "")
+            if !store.add(url: url, title: webView.title ?? "") { NSSound.beep() }
         }
     }
 

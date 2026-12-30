@@ -47,6 +47,10 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
     /// `decidePolicyFor`): a page's own script or redirect must not be able to exempt a host from HTTPS-only.
     private var warningTargets: [ObjectIdentifier: URL] = [:]
 
+    func isShowingWarning(for webView: WKWebView) -> Bool {
+        warningTargets[ObjectIdentifier(webView)] != nil
+    }
+
     /// Scheme used by the links on the HTTPS warning page. Never reaches the network.
     private static let warningScheme = "perch-action"
 
