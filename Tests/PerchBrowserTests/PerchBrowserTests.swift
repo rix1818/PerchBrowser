@@ -90,7 +90,7 @@ final class PerchBrowserTests: XCTestCase {
     // MARK: - WebViewFactory user scripts (iframe links & web fullscreen)
 
     func testKeepNavigationScriptOnlyAffectsMainFrame() {
-        let webView = WebViewFactory.makeWebView()
+        let webView = WebViewFactory.makeWebView(profileID: ProfileStore.defaultID)
         let loaded = expectation(description: "page loaded")
 
         final class LoadWaiter: NSObject, WKNavigationDelegate {
@@ -130,7 +130,7 @@ final class PerchBrowserTests: XCTestCase {
     }
 
     func testWebFullscreenEnterAndExit() {
-        let webView = WebViewFactory.makeWebView()
+        let webView = WebViewFactory.makeWebView(profileID: ProfileStore.defaultID)
         let loaded = expectation(description: "page loaded")
 
         final class LoadWaiter: NSObject, WKNavigationDelegate {
@@ -210,35 +210,36 @@ final class PerchBrowserTests: XCTestCase {
     }
 
     func testTabLimitIsSixteen() {
-        let originalPrivate = Settings.shared.privateMode
-        defer { Settings.shared.privateMode = originalPrivate }
+        let originalTabs = Settings.shared.savedTabs
+        let originalIndex = Settings.shared.savedSelectedIndex
+        defer {
+            Settings.shared.savedTabs = originalTabs
+            Settings.shared.savedSelectedIndex = originalIndex
+        }
 
-        Settings.shared.privateMode = true // private: nothing touches the user's saved tabs
+        // Private tabs are never saved, so filling the strip leaves the user's saved tabs alone.
         let manager = TabManager()
-        while manager.canAddTab { XCTAssertTrue(manager.newTab()) }
+        while manager.canAddTab { XCTAssertTrue(manager.newTab(profileID: ProfileStore.privateID)) }
         XCTAssertEqual(manager.tabs.count, Config.maxTabs)
         XCTAssertEqual(Config.maxTabs, 16)
-        XCTAssertFalse(manager.newTab())
+        XCTAssertFalse(manager.newTab(profileID: ProfileStore.privateID))
     }
 
     // MARK: - TabManager memory pressure
 
     func testMemoryPressureReleasesBackgroundTabsButKeepsFlag() {
-        let originalPrivate = Settings.shared.privateMode
         let originalTabs = Settings.shared.savedTabs
         let originalIndex = Settings.shared.savedSelectedIndex
         defer {
-            Settings.shared.privateMode = originalPrivate
             Settings.shared.savedTabs = originalTabs
             Settings.shared.savedSelectedIndex = originalIndex
         }
 
-        // Use private mode so the test doesn't touch the user's real saved tabs.
-        Settings.shared.privateMode = true
         let manager = TabManager()
         manager.ensureLive()
         XCTAssertTrue(manager.setKeepAlive(true, at: 0))
-        XCTAssertTrue(manager.newTab())
+        // A private tab is never saved, so this does not touch the user's real saved tabs.
+        XCTAssertTrue(manager.newTab(profileID: ProfileStore.privateID))
 
         // Tab 0 is now parked in background; tab 1 is foreground.
         XCTAssertEqual(manager.liveWebViewCount, 2)

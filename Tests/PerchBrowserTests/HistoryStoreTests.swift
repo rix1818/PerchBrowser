@@ -5,19 +5,15 @@ final class HistoryStoreTests: XCTestCase {
 
     private var file: URL!
     private var store: HistoryStore!
-    private var priorPrivate: Bool!
     private var priorRetention: HistoryRetention!
 
     override func setUp() {
         super.setUp()
         file = FileManager.default.temporaryDirectory.appendingPathComponent("perch-history-\(UUID().uuidString).sqlite")
         store = HistoryStore(path: file)
-        priorPrivate = Settings.shared.privateMode
         priorRetention = Settings.shared.historyRetention
-        Settings.shared.privateMode = false
         Settings.shared.historyRetention = .ninetyDays
         addTeardownBlock {
-            Settings.shared.privateMode = self.priorPrivate
             Settings.shared.historyRetention = self.priorRetention
             for suffix in ["", "-wal", "-shm"] {
                 try? FileManager.default.removeItem(atPath: self.file.path + suffix)
@@ -72,8 +68,7 @@ final class HistoryStoreTests: XCTestCase {
     }
 
     func testPrivateModeRecordsNothing() {
-        Settings.shared.privateMode = true
-        store.recordVisit(url: URL(string: "https://private.test/")!, title: "Secret")
+        store.recordVisit(url: URL(string: "https://private.test/")!, title: "Secret", isPrivate: true)
         XCTAssertTrue(results().isEmpty)
     }
 

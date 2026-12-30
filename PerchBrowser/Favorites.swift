@@ -9,7 +9,7 @@ struct Favorite: Codable, Identifiable, Equatable {
 }
 
 /// The favorites list, stored as JSON in UserDefaults. Kept in memory after the first read.
-/// Adding is refused in Private Mode (see `BrowserContentViewController`), so nothing is written from there.
+/// Adding is refused in a private tab (see `BrowserContentViewController`), so nothing is written from there.
 final class FavoritesStore {
     static let shared = FavoritesStore(defaults: .standard)
 

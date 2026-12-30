@@ -141,7 +141,7 @@ final class BrowserContentViewController: NSViewController {
     private var reloadButton = NSButton()
     private var pinButton = NSButton()
     private var modeButton = NSButton()
-    private var privateButton = NSButton()
+    private var profileButton = NSButton()
     private var menuButton = NSButton()
 
     private var chromeVisible = false
@@ -219,7 +219,7 @@ final class BrowserContentViewController: NSViewController {
         reloadButton = symbolButton("arrow.clockwise", tip: "Reload (⌘R)", action: #selector(reloadOrStop))
         pinButton = symbolButton("pin", tip: "Keep on top", action: #selector(togglePin))
         modeButton = symbolButton("arrow.up.forward.square", tip: "Tear off", action: #selector(toggleMode))
-        privateButton = symbolButton("eye.slash", tip: "Private mode", action: #selector(togglePrivate))
+        profileButton = symbolButton("person.crop.circle", tip: "Profile", action: #selector(showProfileMenu(_:)))
         menuButton = symbolButton("ellipsis.circle", tip: "Settings", action: #selector(showMenu(_:)))
 
         addressBar.onNavigate = { [weak self] url in
@@ -251,7 +251,7 @@ final class BrowserContentViewController: NSViewController {
 
         let navRow = NSStackView(views: [backButton, forwardButton, reloadButton,
                                          addressBar.field,
-                                         pinButton, modeButton, privateButton, menuButton])
+                                         pinButton, modeButton, profileButton, menuButton])
         navRow.orientation = .horizontal
         navRow.spacing = 2
         navRow.setCustomSpacing(6, after: reloadButton)
@@ -456,10 +456,13 @@ final class BrowserContentViewController: NSViewController {
         modeButton.image = symbol(floating ? "arrow.down.left.square" : "arrow.up.forward.square", "Tear off")
         modeButton.toolTip = floating ? "Re-dock into menu bar" : "Tear off into a window"
 
-        let isPrivate = settings.privateMode
-        privateButton.image = symbol(isPrivate ? "eye.slash.fill" : "eye.slash", "Private mode")
-        privateButton.contentTintColor = isPrivate ? .controlAccentColor : nil
-        privateButton.toolTip = isPrivate ? "Private session (nothing is saved). Click to leave." : "Switch to a private session"
+        let current = tabManager.selectedTab
+        let isPrivate = current.isPrivate
+        profileButton.image = symbol(isPrivate ? "eye.slash.fill" : "person.crop.circle", "Profile")
+        profileButton.contentTintColor = isPrivate ? .controlAccentColor : nil
+        profileButton.toolTip = isPrivate
+            ? "Private tab: nothing is saved. Click to change this tab's profile."
+            : "Profile: \(ProfileStore.shared.name(for: current.profileID)). Click to change this tab's profile."
         addressBar.setPlaceholder(private: isPrivate)
 
         addressBar.display(tabManager.selectedTab.url)
@@ -485,6 +488,14 @@ final class BrowserContentViewController: NSViewController {
     @objc func newTab() {
         if tabManager.newTab() { focusAddressBar() } else { NSSound.beep() }
     }
+
+    /// ⇧⌘N: a tab in the Private profile. Nothing it does is saved, and its data is erased when the last private tab closes.
+    func newPrivateTab() {
+        if tabManager.newTab(profileID: ProfileStore.privateID) { focusAddressBar() } else { NSSound.beep() }
+    }
+
+    /// True when the selected tab is private. Used by the quick switcher to leave history out.
+    var isCurrentTabPrivate: Bool { tabManager.selectedTab.isPrivate }
 
     @objc func closeCurrentTab() { tabManager.closeTab(at: tabManager.selectedIndex) }
 
@@ -560,14 +571,14 @@ final class BrowserContentViewController: NSViewController {
         let zoom = min(Config.zoomRange.upperBound, max(Config.zoomRange.lowerBound, transform(Double(webView.pageZoom))))
         webView.pageZoom = CGFloat(zoom)
         // Private mode keeps zoom only for the current page load: nothing is written to disk.
-        if !Settings.shared.privateMode, let host = webView.url?.host {
+        if !webView.isPrivateSession, let host = webView.url?.host {
             Settings.shared.setPageZoom(zoom, forHost: host)
         }
     }
 
     /// Each page gets the zoom remembered for its host (or 100 %), so zoom never leaks from one site to another.
     private func applyStoredZoom(_ webView: WKWebView) {
-        let stored = webView.url?.host.flatMap { Settings.shared.privateMode ? nil : Settings.shared.pageZoom(forHost: $0) }
+        let stored = webView.url?.host.flatMap { webView.isPrivateSession ? nil : Settings.shared.pageZoom(forHost: $0) }
         webView.pageZoom = CGFloat(stored ?? 1)
     }
 
@@ -721,16 +732,19 @@ final class BrowserContentViewController: NSViewController {
     /// Per-site content blocking. The page reloads so the change applies at once.
     @objc private func toggleSiteBlocking() {
         guard let webView = tabManager.liveWebView, let host = webView.url?.host else { return }
-        Settings.shared.setBlockingOff(!Settings.shared.isBlockingOff(forHost: host), forHost: host)
+        let isPrivate = webView.isPrivateSession
+        Settings.shared.setBlockingOff(!Settings.shared.isBlockingOff(forHost: host, isPrivate: isPrivate), forHost: host,
+                                       isPrivate: isPrivate)
         Blocklists.settingsDidChange()
         webView.reload()
     }
 
     /// Per-site: pause media when the browser is hidden, or keep it playing (the default).
     @objc private func toggleMediaPauseForSite() {
-        guard let host = tabManager.liveWebView?.url?.host, !host.isEmpty else { return }
-        let pauses = Settings.shared.pausesMediaWhenHidden(forHost: host)
-        Settings.shared.setPausesMediaWhenHidden(!pauses, forHost: host)
+        guard let webView = tabManager.liveWebView, let host = webView.url?.host, !host.isEmpty else { return }
+        let isPrivate = webView.isPrivateSession
+        let pauses = Settings.shared.pausesMediaWhenHidden(forHost: host, isPrivate: isPrivate)
+        Settings.shared.setPausesMediaWhenHidden(!pauses, forHost: host, isPrivate: isPrivate)
     }
 
     @objc private func togglePictureInPictureFromMenu() { togglePictureInPicture() }
@@ -845,10 +859,69 @@ final class BrowserContentViewController: NSViewController {
         host?.modalDidEnd()
     }
 
-    @objc private func togglePrivate() {
-        tabManager.setPrivateMode(!Settings.shared.privateMode)
-        overlay.hide()
+    // MARK: Profiles
+
+    /// The chrome's profile button: moves the current tab into another profile.
+    @objc private func showProfileMenu(_ sender: NSButton) {
+        let menu = NSMenu(title: "Profile")
+        for item in profileMenuItems(action: #selector(setCurrentTabProfile(_:)), selectedID: tabManager.selectedTab.profileID) {
+            menu.addItem(item)
+        }
+        isMenuOpen = true
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 2), in: sender)
+        isMenuOpen = false
+        scheduleHideIfNeeded()
+    }
+
+    /// Default, the named profiles, then Private, followed by a link to manage them. Each profile item carries its id.
+    private func profileMenuItems(action: Selector, selectedID: UUID?) -> [NSMenuItem] {
+        var items: [NSMenuItem] = []
+        let profiles = ProfileStore.shared.all + [Profile(id: ProfileStore.privateID, name: ProfileStore.privateName)]
+        for profile in profiles {
+            if profile.id == ProfileStore.privateID { items.append(.separator()) }
+            let item = NSMenuItem(title: profile.name, action: action, keyEquivalent: "")
+            item.target = self
+            item.representedObject = profile.id
+            item.state = profile.id == selectedID ? .on : .off
+            items.append(item)
+        }
+        items.append(.separator())
+        let manage = NSMenuItem(title: "Manage Profiles…", action: #selector(openProfileSettings), keyEquivalent: "")
+        manage.target = self
+        items.append(manage)
+        return items
+    }
+
+    /// "New Tab in Profile ▸": opens a tab in the chosen profile, whichever profile the current tab uses.
+    private func newTabInProfileItem() -> NSMenuItem {
+        let submenu = NSMenu(title: "New Tab in Profile")
+        for item in profileMenuItems(action: #selector(newTabInProfile(_:)), selectedID: nil) {
+            submenu.addItem(item)
+        }
+        let item = NSMenuItem(title: "New Tab in Profile", action: nil, keyEquivalent: "")
+        item.submenu = submenu
+        return item
+    }
+
+    @objc private func setCurrentTabProfile(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? UUID else { return }
+        tabManager.setProfile(id, at: tabManager.selectedIndex)
         refreshChromeContents()
+        focusWebView()
+    }
+
+    @objc private func newTabInProfile(_ item: NSMenuItem) {
+        guard let id = item.representedObject as? UUID else { return }
+        if tabManager.newTab(profileID: id) {
+            refreshChromeContents()
+            focusAddressBar()
+        } else {
+            NSSound.beep()
+        }
+    }
+
+    @objc private func openProfileSettings() {
+        host?.showSettings()
     }
 
     // MARK: Settings menu
@@ -883,11 +956,12 @@ final class BrowserContentViewController: NSViewController {
         menu.addItem(opacityItem())
         menu.addItem(.separator())
 
-        menu.addItem(toggle("Private Mode", s.privateMode, #selector(togglePrivate)))
+        menu.addItem(newTabInProfileItem())
         menu.addItem(toggle("Open at Login", LoginItem.isEnabled, #selector(menuOpenAtLogin)))
 
+        let currentIsPrivate = tabManager.selectedTab.isPrivate
         if let host = tabManager.liveWebView?.url?.host, !host.isEmpty {
-            let match = s.blockingOffMatch(forHost: host)
+            let match = s.blockingOffMatch(forHost: host, isPrivate: currentIsPrivate)
             let title = match.map { "Turn On Blocking for \($0)" } ?? "Turn Off Blocking for \(host)"
             let item = NSMenuItem(title: title, action: #selector(toggleSiteBlocking), keyEquivalent: "")
             item.target = self
@@ -897,7 +971,7 @@ final class BrowserContentViewController: NSViewController {
         if let webView = tabManager.liveWebView,
            !tabManager.navigationHandler.isShowingWarning(for: webView),
            let host = webView.url?.host, !host.isEmpty {
-            let match = s.mediaPauseMatch(forHost: host)
+            let match = s.mediaPauseMatch(forHost: host, isPrivate: currentIsPrivate)
             let title = match.map { "Keep Media Playing When Hidden on \($0)" } ?? "Pause Media When Hidden on \(host)"
             let item = NSMenuItem(title: title, action: #selector(toggleMediaPauseForSite), keyEquivalent: "")
             item.target = self
@@ -936,8 +1010,8 @@ final class BrowserContentViewController: NSViewController {
             let title: String
             if saved {
                 title = "Remove from Favorites"
-            } else if s.privateMode {
-                title = "Add to Favorites (off in Private Mode)"
+            } else if currentIsPrivate {
+                title = "Add to Favorites (off in a private tab)"
             } else if isFull {
                 title = "Favorites Full (\(FavoritesStore.limit))"
             } else {
@@ -945,7 +1019,7 @@ final class BrowserContentViewController: NSViewController {
             }
             let item = NSMenuItem(title: title, action: #selector(toggleFavorite), keyEquivalent: "")
             item.target = self
-            item.isEnabled = saved || (!s.privateMode && !isFull)
+            item.isEnabled = saved || (!currentIsPrivate && !isFull)
             menu.addItem(item)
         }
 
@@ -1060,7 +1134,7 @@ final class BrowserContentViewController: NSViewController {
         let store = FavoritesStore.shared
         if store.contains(url) {
             store.remove(url: url)
-        } else if !Settings.shared.privateMode {
+        } else if !webView.isPrivateSession {
             if !store.add(url: url, title: webView.title ?? "") { NSSound.beep() }
         }
     }

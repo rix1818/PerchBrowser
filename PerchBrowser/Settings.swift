@@ -102,6 +102,8 @@ struct SavedTab: Codable {
     var title: String
     /// Optional so tab lists saved by earlier versions still decode (nil = false).
     var keepAlive: Bool? = nil
+    /// The tab's profile id. nil means Default. Private tabs are never saved.
+    var profile: String? = nil
 }
 
 // MARK: - Settings
@@ -118,7 +120,7 @@ struct SavedTab: Codable {
 ///  - idleSuspendMinutes = 10 (presets in Config.idleSuspendPresets; 0 = never)
 ///  - batterySaver       = false
 ///  - pageZooms          = {} (per host; never written in private mode)
-///  - privateMode        = false (persistent session)
+///  - profiles           = [] (named profiles; Default and Private are built in, see ProfileStore)
 ///  - searchEngine       = Google
 ///
 /// The window mode is deliberately NOT persisted: the app always launches in popover mode.
@@ -137,7 +139,6 @@ final class Settings {
         static let rememberFrame = "perch.rememberFrame"
         static let snapToEdges = "perch.snapToEdges"
         static let opacity = "perch.opacity"
-        static let privateMode = "perch.privateMode"
         static let maxKeptAliveTabs = "perch.maxKeptAliveTabs"
         static let searchEngine = "perch.searchEngine"
         static let floatingFrame = "perch.floatingFrame"
@@ -152,6 +153,8 @@ final class Settings {
         static let historyRetention = "perch.historyRetention"
         static let blockingOffHosts = "perch.blockingOffHosts"
         static let mediaPauseHosts = "perch.mediaPauseHosts"
+        /// Retired: the app-wide Private Mode switch. Read once by `consumeLegacyPrivateMode`, then deleted.
+        static let legacyPrivateMode = "perch.privateMode"
         static let readerFont = "perch.readerFont"
         static let readerFontSize = "perch.readerFontSize"
     }
@@ -163,7 +166,6 @@ final class Settings {
             Key.rememberFrame: true,
             Key.snapToEdges: false,
             Key.opacity: 1.0,
-            Key.privateMode: false,
             Key.maxKeptAliveTabs: Config.defaultMaxKeptAliveTabs,
             Key.searchEngine: SearchEngine.google.rawValue,
             Key.idleSuspendMinutes: Config.defaultIdleSuspendMinutes,
@@ -216,11 +218,15 @@ final class Settings {
         set { defaults.set(newValue.sorted(), forKey: Key.blockingOffHosts) }
     }
 
-    /// Session-only per-site exemptions used in Private Mode so private hostnames are never written to UserDefaults.
+    /// Session-only per-site exemptions for private tabs, so private hostnames are never written to UserDefaults.
+    /// Cleared when the private session ends (see `ProfileStore.endPrivateSession`).
     private var privateBlockingOffHosts: Set<String> = []
 
-    /// Clears the session-only private-mode exemptions (blocking and media) when leaving Private Mode.
-    func clearPrivateBlockingOffHosts() {
+    /// Session-only media exemptions for private tabs, like `privateBlockingOffHosts`.
+    private var privateMediaPauseHosts: Set<String> = []
+
+    /// Clears the session-only private exemptions (blocking and media).
+    func clearPrivateSessionExemptions() {
         privateBlockingOffHosts.removeAll()
         privateMediaPauseHosts.removeAll()
     }
@@ -232,26 +238,24 @@ final class Settings {
         set { defaults.set(newValue.sorted(), forKey: Key.mediaPauseHosts) }
     }
 
-    /// Session-only media exemptions used in Private Mode, like `privateBlockingOffHosts`.
-    private var privateMediaPauseHosts: Set<String> = []
-
     /// Returns the stored host entry that pauses media when hidden for `host` (exact match or parent domain), or nil.
-    func mediaPauseMatch(forHost host: String?) -> String? {
+    /// `isPrivate` selects the session-only list used by private tabs.
+    func mediaPauseMatch(forHost host: String?, isPrivate: Bool) -> String? {
         guard let host = host?.lowercased(), !host.isEmpty else { return nil }
-        let entries: [String] = privateMode ? Array(privateMediaPauseHosts) : mediaPauseHosts
+        let entries: [String] = isPrivate ? Array(privateMediaPauseHosts) : mediaPauseHosts
         return entries.first { off in host == off || host.hasSuffix("." + off) }
     }
 
     /// True when media on `host` (or a parent domain) is paused when the browser is hidden. Default: false.
-    func pausesMediaWhenHidden(forHost host: String?) -> Bool {
-        mediaPauseMatch(forHost: host) != nil
+    func pausesMediaWhenHidden(forHost host: String?, isPrivate: Bool) -> Bool {
+        mediaPauseMatch(forHost: host, isPrivate: isPrivate) != nil
     }
 
     /// Sets whether media on `host` is paused when hidden. Turning it back off removes the parent-domain entry too,
-    /// the same as `setBlockingOff`. Private Mode writes only to memory.
-    func setPausesMediaWhenHidden(_ pause: Bool, forHost host: String) {
+    /// the same as `setBlockingOff`. Private tabs write only to memory.
+    func setPausesMediaWhenHidden(_ pause: Bool, forHost host: String, isPrivate: Bool) {
         let key = host.lowercased()
-        if privateMode {
+        if isPrivate {
             privateMediaPauseHosts = Self.updatedHostList(privateMediaPauseHosts, key: key, on: pause)
         } else {
             mediaPauseHosts = Array(Self.updatedHostList(Set(mediaPauseHosts), key: key, on: pause))
@@ -264,34 +268,25 @@ final class Settings {
     }
 
     /// Returns the stored host entry that disables blocking for `host` (exact match or parent domain), or nil.
-    func blockingOffMatch(forHost host: String?) -> String? {
+    /// `isPrivate` selects the session-only list used by private tabs.
+    func blockingOffMatch(forHost host: String?, isPrivate: Bool) -> String? {
         guard let host = host?.lowercased(), !host.isEmpty else { return nil }
-        let entries: [String] = privateMode ? Array(privateBlockingOffHosts) : blockingOffHosts
+        let entries: [String] = isPrivate ? Array(privateBlockingOffHosts) : blockingOffHosts
         return entries.first { off in host == off || host.hasSuffix("." + off) }
     }
 
     /// True when blocking is off for `host` or for a parent domain of it (`news.example.com` ⟵ `example.com`).
-    func isBlockingOff(forHost host: String?) -> Bool {
-        blockingOffMatch(forHost: host) != nil
+    func isBlockingOff(forHost host: String?, isPrivate: Bool) -> Bool {
+        blockingOffMatch(forHost: host, isPrivate: isPrivate) != nil
     }
 
-    func setBlockingOff(_ off: Bool, forHost host: String) {
+    func setBlockingOff(_ off: Bool, forHost host: String, isPrivate: Bool) {
         let key = host.lowercased()
-        if privateMode {
-            if off {
-                privateBlockingOffHosts.insert(key)
-            } else {
-                privateBlockingOffHosts = privateBlockingOffHosts.filter { !(key == $0 || key.hasSuffix("." + $0)) }
-            }
+        if isPrivate {
+            privateBlockingOffHosts = Self.updatedHostList(privateBlockingOffHosts, key: key, on: off)
             return
         }
-        var hosts = Set(blockingOffHosts)
-        if off {
-            hosts.insert(key)
-        } else {
-            hosts = hosts.filter { !(key == $0 || key.hasSuffix("." + $0)) }
-        }
-        blockingOffHosts = Array(hosts)
+        blockingOffHosts = Array(Self.updatedHostList(Set(blockingOffHosts), key: key, on: off))
     }
 
     /// Whether a content-blocking category (ads, trackers, cookie banners) is switched on.
@@ -366,9 +361,13 @@ final class Settings {
         set { defaults.set(min(1.0, max(Config.minOpacity, newValue)), forKey: Key.opacity) }
     }
 
-    var privateMode: Bool {
-        get { defaults.bool(forKey: Key.privateMode) }
-        set { defaults.set(newValue, forKey: Key.privateMode) }
+    /// Phase 5 replaced the app-wide Private Mode switch with a private profile. Returns true once if the old switch
+    /// was on, so the app can open a private tab for the user, and deletes the retired key either way.
+    func consumeLegacyPrivateMode() -> Bool {
+        guard defaults.object(forKey: Key.legacyPrivateMode) != nil else { return false }
+        let wasOn = defaults.bool(forKey: Key.legacyPrivateMode)
+        defaults.removeObject(forKey: Key.legacyPrivateMode)
+        return wasOn
     }
 
     /// Upper bound for tabs marked "keep running in background". Lowering it never stops tabs that are

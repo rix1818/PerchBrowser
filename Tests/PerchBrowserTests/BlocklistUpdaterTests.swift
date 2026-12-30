@@ -215,6 +215,6 @@ final class BlocklistUpdaterTests: XCTestCase {
     func testDownloadedRulesCompileAndReplaceTheBundledOnes() throws {
         try Blocklists.installDownload(validList("compiled.example"), for: .ads)
         XCTAssertTrue(pump(until: { Blocklists.compiled[.ads] != nil }), "the new text is compiled by WebKit")
-        XCTAssertFalse(Blocklists.ruleLists(forHost: "news.test").isEmpty)
+        XCTAssertFalse(Blocklists.ruleLists(forHost: "news.test", isPrivate: false).isEmpty)
     }
 }

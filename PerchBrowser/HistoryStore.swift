@@ -30,7 +30,7 @@ enum HistoryRetention: Int, CaseIterable, Identifiable {
 
 /// Local browsing history in SQLite, using the system `libsqlite3` with FTS5 for search.
 ///
-/// Visits are never recorded in Private Mode, and never for pages the user has not actually seen (see the callers).
+/// Visits are never recorded in a private tab, and never for pages the user has not actually seen (see the callers).
 /// Every database call runs on one serial queue, so writes and searches happen in the order they were requested.
 /// The database opens on first use: an app that never loads a page never creates it.
 final class HistoryStore {
@@ -72,10 +72,10 @@ final class HistoryStore {
 
     // MARK: Writing
 
-    /// Records a visit to `url`, unless the user is in Private Mode, has turned history off, or the URL is not a web
-    /// page. Main thread only (it reads Settings).
-    func recordVisit(url: URL, title: String, at date: Date = Date()) {
-        guard !Settings.shared.privateMode,
+    /// Records a visit to `url`, unless the visit happened in a private tab, the user has turned history off, or the
+    /// URL is not a web page. Main thread only (it reads Settings).
+    func recordVisit(url: URL, title: String, at date: Date = Date(), isPrivate: Bool = false) {
+        guard !isPrivate,
               let scheme = url.scheme?.lowercased(), scheme == "http" || scheme == "https" else { return }
         let retention = Settings.shared.historyRetention
         guard retention != .off else { return }

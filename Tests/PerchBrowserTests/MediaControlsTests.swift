@@ -9,47 +9,44 @@ final class MediaWhenHiddenSettingsTests: XCTestCase {
     }
 
     func testDefaultIsKeepPlaying() {
-        XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: uniqueHost()))
-        XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: nil))
+        XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: uniqueHost(), isPrivate: false))
+        XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: nil, isPrivate: false))
     }
 
     func testPauseCoversTheSiteAndItsSubdomains() {
         let host = uniqueHost()
-        addTeardownBlock { Settings.shared.setPausesMediaWhenHidden(false, forHost: host) }
+        addTeardownBlock { Settings.shared.setPausesMediaWhenHidden(false, forHost: host, isPrivate: false) }
 
-        Settings.shared.setPausesMediaWhenHidden(true, forHost: host)
-        XCTAssertTrue(Settings.shared.pausesMediaWhenHidden(forHost: host))
-        XCTAssertTrue(Settings.shared.pausesMediaWhenHidden(forHost: "video.\(host)"))
-        XCTAssertEqual(Settings.shared.mediaPauseMatch(forHost: "video.\(host)"), host)
-        XCTAssertTrue(Settings.shared.pausesMediaWhenHidden(forHost: host.uppercased()))
-        XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: "x" + host))
-        XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: host + ".evil.test"))
+        Settings.shared.setPausesMediaWhenHidden(true, forHost: host, isPrivate: false)
+        XCTAssertTrue(Settings.shared.pausesMediaWhenHidden(forHost: host, isPrivate: false))
+        XCTAssertTrue(Settings.shared.pausesMediaWhenHidden(forHost: "video.\(host)", isPrivate: false))
+        XCTAssertEqual(Settings.shared.mediaPauseMatch(forHost: "video.\(host)", isPrivate: false), host)
+        XCTAssertTrue(Settings.shared.pausesMediaWhenHidden(forHost: host.uppercased(), isPrivate: false))
+        XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: "x" + host, isPrivate: false))
+        XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: host + ".evil.test", isPrivate: false))
     }
 
     func testTurningPauseOffFromSubdomainClearsParentEntry() {
         let host = uniqueHost()
-        addTeardownBlock { Settings.shared.setPausesMediaWhenHidden(false, forHost: host) }
+        addTeardownBlock { Settings.shared.setPausesMediaWhenHidden(false, forHost: host, isPrivate: false) }
 
-        Settings.shared.setPausesMediaWhenHidden(true, forHost: host)
-        Settings.shared.setPausesMediaWhenHidden(false, forHost: "video.\(host)")
-        XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: host))
+        Settings.shared.setPausesMediaWhenHidden(true, forHost: host, isPrivate: false)
+        Settings.shared.setPausesMediaWhenHidden(false, forHost: "video.\(host)", isPrivate: false)
+        XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: host, isPrivate: false))
     }
 
     func testPrivateModeExemptionIsSessionOnly() {
         let host = uniqueHost()
-        let priorPrivate = Settings.shared.privateMode
-        addTeardownBlock {
-            Settings.shared.clearPrivateBlockingOffHosts()
-            Settings.shared.privateMode = priorPrivate
-        }
+        addTeardownBlock { Settings.shared.clearPrivateSessionExemptions() }
 
-        Settings.shared.privateMode = true
-        Settings.shared.setPausesMediaWhenHidden(true, forHost: host)
-        XCTAssertTrue(Settings.shared.pausesMediaWhenHidden(forHost: host))
+        Settings.shared.setPausesMediaWhenHidden(true, forHost: host, isPrivate: true)
+        XCTAssertTrue(Settings.shared.pausesMediaWhenHidden(forHost: host, isPrivate: true))
+        XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: host, isPrivate: false),
+                       "a private exemption must not leak into normal tabs")
         XCTAssertFalse(Settings.shared.mediaPauseHosts.contains(host))
 
-        Settings.shared.clearPrivateBlockingOffHosts()
-        XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: host))
+        Settings.shared.clearPrivateSessionExemptions()
+        XCTAssertFalse(Settings.shared.pausesMediaWhenHidden(forHost: host, isPrivate: true))
     }
 }
 

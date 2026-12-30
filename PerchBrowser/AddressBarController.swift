@@ -26,7 +26,7 @@ final class AddressBarController: NSObject, NSTextFieldDelegate {
     /// The open tabs as rows, in tab-strip order.
     var tabItems: (() -> [QuickSwitcherItem])?
 
-    /// Recent history, loaded when focus enters the field. Empty in Private Mode.
+    /// Recent history, loaded when focus enters the field. Empty in a private tab.
     private var historyItems: [QuickSwitcherItem] = []
     private var userHasTyped = false
     private var dismissedByEscape = false
@@ -92,9 +92,9 @@ final class AddressBarController: NSObject, NSTextFieldDelegate {
 
     private func loadHistory() {
         historyItems = []
-        guard !Settings.shared.privateMode else { return }
+        guard !isPrivateSession else { return }
         HistoryStore.shared.search("", limit: 500) { [weak self] entries in
-            guard let self, !Settings.shared.privateMode else { return }
+            guard let self, !self.isPrivateSession else { return }
             self.historyItems = QuickSwitcherItem.pages(from: entries)
             if self.isFocused && self.userHasTyped && !self.dismissedByEscape {
                 self.refreshSuggestions(preserveSelection: true)
@@ -107,7 +107,11 @@ final class AddressBarController: NSObject, NSTextFieldDelegate {
         loadHistory()
     }
 
+    /// True while the selected tab is private. Private tabs never show history suggestions.
+    private(set) var isPrivateSession = false
+
     func setPlaceholder(private isPrivate: Bool) {
+        isPrivateSession = isPrivate
         field.placeholderString = isPrivate ? "Private — search or enter address" : "Search or enter address"
     }
 

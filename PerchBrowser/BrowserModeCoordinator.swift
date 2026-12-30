@@ -199,7 +199,8 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
         guard hasWork else { return }
         // Pauses now when the site is set to pause when hidden, and always under battery saver. Other sites keep
         // playing; the idle timer below leaves them running while they play media.
-        let pausesHere = Settings.shared.pausesMediaWhenHidden(forHost: tabManager.liveWebView?.url?.host)
+        let pausesHere = Settings.shared.pausesMediaWhenHidden(forHost: tabManager.liveWebView?.url?.host,
+                                                               isPrivate: tabManager.selectedTab.isPrivate)
         if pausesHere || Settings.shared.batterySaver { tabManager.liveWebView?.pauseAllMediaPlayback {} }
         guard let interval = Settings.shared.effectiveIdleInterval else { return } // "never"
         armIdleTimer(after: interval)
@@ -220,7 +221,7 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
         idleTimer = nil
         guard let webView = tabManager.liveWebView,
               !Settings.shared.batterySaver,
-              !Settings.shared.pausesMediaWhenHidden(forHost: webView.url?.host) else {
+              !Settings.shared.pausesMediaWhenHidden(forHost: webView.url?.host, isPrivate: webView.isPrivateSession) else {
             suspendHiddenTab()
             return
         }
@@ -271,6 +272,7 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
     // MARK: Menu commands (forwarded from the main menu)
 
     @objc func newTab(_ sender: Any?) { if content.isViewLoaded { content.newTab() } }
+    @objc func newPrivateTab(_ sender: Any?) { if content.isViewLoaded { content.newPrivateTab() } }
     @objc func closeTab(_ sender: Any?) { if content.isViewLoaded { content.closeCurrentTab() } }
     @objc func nextTab(_ sender: Any?) { if content.isViewLoaded { content.nextTab() } }
     @objc func previousTab(_ sender: Any?) { if content.isViewLoaded { content.previousTab() } }
@@ -319,7 +321,7 @@ final class BrowserModeCoordinator: NSObject, BrowserHost, NSPopoverDelegate, NS
 
     /// ⌘K: a search over open tabs and recent history. Picking a row switches to the tab or opens the page in a new one.
     func presentQuickSwitcher() {
-        quickSwitcher.show(tabs: content.openTabItems()) { [weak self] item in
+        quickSwitcher.show(tabs: content.openTabItems(), includeHistory: !content.isCurrentTabPrivate) { [weak self] item in
             guard let self else { return }
             switch item.target {
             case .tab(let index): content.selectTab(at: index)

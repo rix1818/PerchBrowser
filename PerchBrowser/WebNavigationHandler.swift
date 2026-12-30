@@ -130,7 +130,8 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
                 let lower = host.lowercased()
                 if installedHost.object(forKey: webView) as String? != lower {
                     installedHost.setObject(lower as NSString, forKey: webView)
-                    Blocklists.install(into: webView.configuration.userContentController, host: host)
+                    Blocklists.install(into: webView.configuration.userContentController, host: host,
+                                       isPrivate: webView.isPrivateSession)
                     WebViewFactory.installUserScripts(into: webView.configuration.userContentController, host: host)
                 }
             }
@@ -202,7 +203,7 @@ final class WebNavigationHandler: NSObject, WKNavigationDelegate, WKUIDelegate, 
         // A visit is recorded only for a page that really loaded: not for the HTTPS warning page (which carries
         // the original http URL) and not for popups.
         if warningTargets[ObjectIdentifier(webView)] == nil, !isPopup(webView), let url = webView.url {
-            HistoryStore.shared.recordVisit(url: url, title: webView.title ?? "")
+            HistoryStore.shared.recordVisit(url: url, title: webView.title ?? "", isPrivate: webView.isPrivateSession)
         }
         warningBaseURL = nil
         if let url = webView.url {

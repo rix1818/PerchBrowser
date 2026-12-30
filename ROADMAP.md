@@ -61,7 +61,7 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
 ### Phase 3: History and navigation (v1.5)
 - [x] Local history in SQLite with full-text search (FTS5), using the system `libsqlite3` with no extra
       dependency (`HistoryStore.swift`). Never recorded in Private Mode, the HTTPS warning page, or popups.
-      Not yet per profile: one store for now, moved under the profile in Phase 5.
+      One store shared by all profiles; private tabs never record.
 - [x] Clear history (••• menu, with confirmation), and a retention setting: 30 days (default is 90), 90 days, forever,
       or no history. "No history" also deletes what is stored.
 - [x] Favorites list in the ••• menu (add or remove the current page, open or remove any favorite). Adding is off in
@@ -87,11 +87,14 @@ PerchBrowser stays a small, low-memory menu bar browser built on the system `WKW
       reloads the page.
 
 ### Phase 5: Per-tab profiles (v1.7)
-- [ ] Profiles (e.g. Work, Personal) backed by `WKWebsiteDataStore(forIdentifier:)`. Each tab picks a profile.
-- [ ] "Private" becomes a profile any tab can use, using a non-persistent store that is erased when its last tab
-      closes. It replaces today's app-wide private switch, with migration.
-- [ ] Settings shows each profile's memory cost (a profile in use may add a WebKit networking process,
-      roughly 10–30 MB).
+- [x] Profiles (e.g. Work, Personal) backed by `WKWebsiteDataStore(forIdentifier:)`. Each tab picks a profile from the
+      profile button or ••• ▸ New Tab in Profile. Up to 5 named profiles, renamed or deleted in Settings
+      (`Profiles.swift`). Changing a tab's profile reloads its address with a fresh history.
+- [x] "Private" is a profile any tab can use, with a non-persistent store erased when its last tab closes (⌘⇧N).
+      It replaces the app-wide private switch; an old switch that was on opens one private tab, once. Private tabs
+      are never saved, and their site exceptions last only for the session.
+- [x] Settings shows each profile's open tabs and memory cost (a profile in use may add a WebKit networking process,
+      roughly 10–30 MB, an estimate).
 
 ### Phase 6: AI, opt-in (v1.8)
 - [ ] Engines: on-device Apple Foundation Models (macOS 26+ with Apple Intelligence; hidden on older systems),
